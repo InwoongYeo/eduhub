@@ -24,6 +24,8 @@ public enum ErrorCode {
 	SESSION_CLOSED(HttpStatus.CONFLICT, "C004", "종료된 회차는 변경할 수 없습니다."),
 	CAPACITY_BELOW_CONFIRMED(HttpStatus.CONFLICT, "C005", "정원은 이미 확정된 인원보다 적을 수 없습니다."),
 	INVALID_SESSION_TIME(HttpStatus.BAD_REQUEST, "C006", "회차 종료 시각은 시작 시각보다 뒤여야 합니다."),
+	SESSION_ALREADY_STARTED(HttpStatus.CONFLICT, "C007", "시작한 회차는 수정할 수 없습니다."),
+	SESSION_START_IN_PAST(HttpStatus.BAD_REQUEST, "C008", "회차 시작 시각은 현재 이후여야 합니다."),
 
 	// 수강 신청
 	DUPLICATE_ENROLLMENT(HttpStatus.CONFLICT, "E001", "이미 신청한 회차입니다."),

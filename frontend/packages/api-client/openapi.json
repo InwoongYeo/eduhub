@@ -45,7 +45,7 @@
           "Course"
         ],
         "summary": "회차 수정",
-        "description": "정원은 확정 인원보다 적게 줄일 수 없다",
+        "description": "정원은 확정 인원보다 적게 줄일 수 없다. 시작한 회차는 수정할 수 없고, 시작 시각은 현재 이후여야 한다",
         "operationId": "updateSession",
         "parameters": [
           {
@@ -70,11 +70,31 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "수정 완료",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "회차 시작 시각이 현재 이전이거나 시각 순서가 올바르지 않음 (C008, C006)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "시작한 회차(C007), 종료된 회차(C004) 또는 정원이 확정 인원보다 적음(C005)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -461,7 +481,7 @@
           "Course"
         ],
         "summary": "회차 등록",
-        "description": "회차 번호는 자동으로 다음 번호가 된다",
+        "description": "회차 번호는 자동으로 다음 번호가 된다. 시작 시각은 현재 이후여야 한다",
         "operationId": "addSession",
         "parameters": [
           {
@@ -486,11 +506,21 @@
         },
         "responses": {
           "201": {
-            "description": "Created",
+            "description": "등록 완료",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "회차 시작 시각이 현재 이전이거나 시각 순서가 올바르지 않음 (C008, C006)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -904,6 +934,21 @@
           "startsAt"
         ]
       },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "SessionResponse": {
         "type": "object",
         "properties": {
@@ -989,21 +1034,6 @@
               "OPEN",
               "CLOSED"
             ]
-          }
-        }
-      },
-      "ErrorResponse": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       },

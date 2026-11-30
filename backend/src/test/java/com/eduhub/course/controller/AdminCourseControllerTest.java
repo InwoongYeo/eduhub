@@ -6,6 +6,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDateTime;
+
+import com.eduhub.course.domain.Course;
+import com.eduhub.course.domain.CourseSession;
+import com.eduhub.course.repository.CourseRepository;
+import com.eduhub.course.repository.CourseSessionRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,11 +35,21 @@ class AdminCourseControllerTest {
 			{"title": "테스트 자동화", "description": "JUnit 실습", "category": "개발"}
 			""";
 	private static final String SESSION_JSON = """
-			{"startsAt": "2026-12-10T09:00:00", "endsAt": "2026-12-10T18:00:00", "location": "본사 5층", "capacity": 2}
+			{"startsAt": "2099-12-10T09:00:00", "endsAt": "2099-12-10T18:00:00", "location": "본사 5층", "capacity": 2}
+			""";
+
+	private static final String PAST_SESSION_JSON = """
+			{"startsAt": "2000-01-10T09:00:00", "endsAt": "2000-01-10T18:00:00", "location": "본사 5층", "capacity": 2}
 			""";
 
 	@Autowired
 	MockMvc mockMvc;
+
+	@Autowired
+	CourseRepository courseRepository;
+
+	@Autowired
+	CourseSessionRepository courseSessionRepository;
 
 	@Test
 	void 토큰_없이_관리자_API를_부르면_401() throws Exception {
@@ -118,6 +134,80 @@ class AdminCourseControllerTest {
 						.contentType(MediaType.APPLICATION_JSON).content("{\"title\": \"\"}"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("G001"));
+	}
+
+	@Test
+	void 시작_전_회차는_수정할_수_있다() throws Exception {
+		String token = adminToken();
+		long sessionId = createSession(token, createCourse(token));
+
+		mockMvc.perform(put("/api/v1/sessions/{id}", sessionId)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"startsAt\": \"2099-12-11T09:00:00\", \"endsAt\": \"2099-12-11T18:00:00\", \"location\": \"별관\", \"capacity\": 5}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.location").value("별관"))
+				.andExpect(jsonPath("$.capacity").value(5));
+	}
+
+	@Test
+	void 시작한_회차를_수정하면_409_C007이다() throws Exception {
+		CourseSession session = startedSession();
+
+		mockMvc.perform(put("/api/v1/sessions/{id}", session.getId())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken())
+						.contentType(MediaType.APPLICATION_JSON).content(SESSION_JSON))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("C007"));
+	}
+
+	@Test
+	void 과거_시각으로_회차를_수정하면_400_C008이다() throws Exception {
+		String token = adminToken();
+		long sessionId = createSession(token, createCourse(token));
+
+		mockMvc.perform(put("/api/v1/sessions/{id}", sessionId)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON).content(PAST_SESSION_JSON))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("C008"));
+	}
+
+	@Test
+	void 과거_시각으로_회차를_추가하면_400_C008이다() throws Exception {
+		String token = adminToken();
+		long courseId = createCourse(token);
+
+		mockMvc.perform(post("/api/v1/courses/{id}/sessions", courseId)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON).content(PAST_SESSION_JSON))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("C008"));
+	}
+
+	@Test
+	void 시작한_회차도_종료할_수_있다() throws Exception {
+		CourseSession session = startedSession();
+
+		mockMvc.perform(post("/api/v1/sessions/{id}/close", session.getId())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken()))
+				.andExpect(status().isNoContent());
+	}
+
+	private CourseSession startedSession() {
+		Course course = courseRepository.saveAndFlush(Course.create("시작한 회차", "D-45", "개발"));
+		LocalDateTime start = LocalDateTime.now().minusDays(1);
+		return courseSessionRepository.saveAndFlush(
+				CourseSession.create(course, 1, start, start.plusHours(8), "본사 5층", 2));
+	}
+
+	private long createSession(String token, long courseId) throws Exception {
+		String body = mockMvc.perform(post("/api/v1/courses/{id}/sessions", courseId)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON).content(SESSION_JSON))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		return JsonPath.<Number>read(body, "$.id").longValue();
 	}
 
 	private String adminToken() throws Exception {

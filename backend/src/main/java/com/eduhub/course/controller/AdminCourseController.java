@@ -5,7 +5,12 @@ import com.eduhub.course.dto.CourseResponse;
 import com.eduhub.course.dto.SessionRequest;
 import com.eduhub.course.dto.SessionResponse;
 import com.eduhub.course.service.CourseAdminService;
+import com.eduhub.global.error.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -51,14 +56,27 @@ public class AdminCourseController {
 		courseAdminService.closeCourse(courseId);
 	}
 
-	@Operation(summary = "회차 등록", description = "회차 번호는 자동으로 다음 번호가 된다")
+	@Operation(summary = "회차 등록", description = "회차 번호는 자동으로 다음 번호가 된다. 시작 시각은 현재 이후여야 한다")
+	@ApiResponses({
+			@ApiResponse(responseCode = "201", description = "등록 완료"),
+			@ApiResponse(responseCode = "400", description = "회차 시작 시각이 현재 이전이거나 시각 순서가 올바르지 않음 (C008, C006)",
+					content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	})
 	@PostMapping("/courses/{courseId}/sessions")
 	@ResponseStatus(HttpStatus.CREATED)
 	public SessionResponse addSession(@PathVariable Long courseId, @Valid @RequestBody SessionRequest request) {
 		return courseAdminService.addSession(courseId, request);
 	}
 
-	@Operation(summary = "회차 수정", description = "정원은 확정 인원보다 적게 줄일 수 없다")
+	@Operation(summary = "회차 수정",
+			description = "정원은 확정 인원보다 적게 줄일 수 없다. 시작한 회차는 수정할 수 없고, 시작 시각은 현재 이후여야 한다")
+	@ApiResponses({
+			@ApiResponse(responseCode = "200", description = "수정 완료"),
+			@ApiResponse(responseCode = "400", description = "회차 시작 시각이 현재 이전이거나 시각 순서가 올바르지 않음 (C008, C006)",
+					content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+			@ApiResponse(responseCode = "409", description = "시작한 회차(C007), 종료된 회차(C004) 또는 정원이 확정 인원보다 적음(C005)",
+					content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+	})
 	@PutMapping("/sessions/{sessionId}")
 	public SessionResponse updateSession(@PathVariable Long sessionId, @Valid @RequestBody SessionRequest request) {
 		return courseAdminService.updateSession(sessionId, request);

@@ -75,15 +75,28 @@ public class CourseSession {
 		this.status = SessionStatus.OPEN;
 	}
 
+	/**
+	 * 회차를 만든다. 시작 시각이 현재 이후인지는 검사하지 않는다: 테스트·초기 데이터가 과거 회차를 만들어야 한다.
+	 * 시각 검사는 서비스가 {@link #validateFutureStart}로 한다 (D-45).
+	 */
 	public static CourseSession create(Course course, int sessionNo, LocalDateTime startsAt, LocalDateTime endsAt,
 			String location, int capacity) {
 		course.checkOpen();
 		return new CourseSession(course, sessionNo, startsAt, endsAt, location, capacity);
 	}
 
-	public void update(LocalDateTime startsAt, LocalDateTime endsAt, String location, int capacity) {
+	/**
+	 * 회차를 수정한다 (D-45). 시작한 회차(저장된 startsAt이 now 이전이거나 같음)는 수정할 수 없다.
+	 * 판정 순서: 종료(C004) → 시작 이후(C007) → 시각 순서(C006) → 시작 시각이 과거(C008) → 정원 < 확정 인원(C005).
+	 */
+	public void update(LocalDateTime startsAt, LocalDateTime endsAt, String location, int capacity,
+			LocalDateTime now) {
 		checkOpen();
+		if (!now.isBefore(this.startsAt)) {
+			throw new BusinessException(ErrorCode.SESSION_ALREADY_STARTED);
+		}
 		validateTime(startsAt, endsAt);
+		validateFutureStart(startsAt, now);
 		if (capacity < confirmedCount) {
 			throw new BusinessException(ErrorCode.CAPACITY_BELOW_CONFIRMED);
 		}
@@ -91,6 +104,15 @@ public class CourseSession {
 		this.endsAt = endsAt;
 		this.location = location;
 		this.capacity = capacity;
+	}
+
+	/**
+	 * 회차 시작 시각이 현재 이후인지 검사한다 (C008, D-45). 같은 시각도 거절한다. 추가·수정 요청 값 검사용.
+	 */
+	public static void validateFutureStart(LocalDateTime startsAt, LocalDateTime now) {
+		if (!startsAt.isAfter(now)) {
+			throw new BusinessException(ErrorCode.SESSION_START_IN_PAST);
+		}
 	}
 
 	public void close() {

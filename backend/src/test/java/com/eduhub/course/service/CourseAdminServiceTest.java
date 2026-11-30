@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,9 +25,9 @@ import com.eduhub.course.repository.CourseSessionRepository;
 import com.eduhub.global.error.BusinessException;
 import com.eduhub.global.error.ErrorCode;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -36,10 +40,18 @@ class CourseAdminServiceTest {
 	@Mock
 	CourseSessionRepository courseSessionRepository;
 
-	@InjectMocks
 	CourseAdminService courseAdminService;
 
-	private final LocalDateTime start = LocalDateTime.of(2026, 12, 1, 9, 0);
+	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+	private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 16, 10, 0);
+
+	private final LocalDateTime start = LocalDateTime.of(2099, 12, 1, 9, 0);
+
+	@BeforeEach
+	void setUp() {
+		Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
+		courseAdminService = new CourseAdminService(courseRepository, courseSessionRepository, clock);
+	}
 
 	@Test
 	void 회차_번호는_현재_최대_번호_다음으로_정해진다() {
@@ -108,6 +120,87 @@ class CourseAdminServiceTest {
 
 		assertErrorCode(() -> courseAdminService.updateSession(9L, new SessionRequest(start, start.plusHours(8), "본사", 30)),
 				ErrorCode.SESSION_NOT_FOUND);
+	}
+
+	@Test
+	void 시작한_회차를_수정하면_SESSION_ALREADY_STARTED_예외가_난다() {
+		LocalDateTime started = NOW.minusMinutes(1);
+		CourseSession session = CourseSession.create(Course.create("자바 기초", "입문", "개발"),
+				1, started, started.plusHours(8), "본사", 30);
+		given(courseSessionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(session));
+
+		assertErrorCode(() -> courseAdminService.updateSession(1L, new SessionRequest(start, start.plusHours(8), "본사", 40)),
+				ErrorCode.SESSION_ALREADY_STARTED);
+		assertThat(session.getCapacity()).isEqualTo(30);
+	}
+
+	@Test
+	void 고정_Clock_기준으로_시작_전인_회차는_수정할_수_있다() {
+		LocalDateTime startsSoon = NOW.plusMinutes(1);
+		CourseSession session = CourseSession.create(Course.create("자바 기초", "입문", "개발"),
+				1, startsSoon, startsSoon.plusHours(8), "본사", 30);
+		given(courseSessionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(session));
+
+		SessionResponse result = courseAdminService.updateSession(1L,
+				new SessionRequest(start, start.plusHours(8), "별관", 40));
+
+		assertThat(result.location()).isEqualTo("별관");
+		assertThat(session.getCapacity()).isEqualTo(40);
+	}
+
+	@Test
+	void 시작_시각이_정각_현재인_회차는_수정할_수_없다() {
+		CourseSession session = CourseSession.create(Course.create("자바 기초", "입문", "개발"),
+				1, NOW, NOW.plusHours(8), "본사", 30);
+		given(courseSessionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(session));
+
+		assertErrorCode(() -> courseAdminService.updateSession(1L, new SessionRequest(start, start.plusHours(8), "본사", 40)),
+				ErrorCode.SESSION_ALREADY_STARTED);
+	}
+
+	@Test
+	void 과거_시각으로_회차를_추가하면_SESSION_START_IN_PAST_예외가_나고_저장하지_않는다() {
+		Course course = Course.create("자바 기초", "입문", "개발");
+		given(courseRepository.findByIdForUpdate(1L)).willReturn(Optional.of(course));
+		LocalDateTime past = NOW.minusDays(1);
+
+		assertErrorCode(() -> courseAdminService.addSession(1L, new SessionRequest(past, past.plusHours(8), "본사", 30)),
+				ErrorCode.SESSION_START_IN_PAST);
+		verify(courseSessionRepository, never()).save(any(CourseSession.class));
+	}
+
+	@Test
+	void 과정이_없으면_과거_시각이어도_COURSE_NOT_FOUND가_먼저다() {
+		given(courseRepository.findByIdForUpdate(9L)).willReturn(Optional.empty());
+		LocalDateTime past = NOW.minusDays(1);
+
+		assertErrorCode(() -> courseAdminService.addSession(9L, new SessionRequest(past, past.plusHours(8), "본사", 30)),
+				ErrorCode.COURSE_NOT_FOUND);
+		verify(courseSessionRepository, never()).save(any(CourseSession.class));
+	}
+
+	@Test
+	void 종료된_과정에_과거_시각으로_회차를_추가하면_COURSE_CLOSED가_아니라_SESSION_START_IN_PAST가_나온다() {
+		Course course = Course.create("자바 기초", "입문", "개발");
+		course.close();
+		given(courseRepository.findByIdForUpdate(1L)).willReturn(Optional.of(course));
+		LocalDateTime past = NOW.minusDays(1);
+
+		assertErrorCode(() -> courseAdminService.addSession(1L, new SessionRequest(past, past.plusHours(8), "본사", 30)),
+				ErrorCode.SESSION_START_IN_PAST);
+		verify(courseSessionRepository, never()).save(any(CourseSession.class));
+	}
+
+	@Test
+	void 과거_시각이면서_종료가_시작보다_앞서면_INVALID_SESSION_TIME이_아니라_SESSION_START_IN_PAST가_나온다() {
+		// 회차 추가는 C008이 C006보다 먼저다. 수정은 C006이 먼저라서 다르다 (D-45 ③).
+		Course course = Course.create("자바 기초", "입문", "개발");
+		given(courseRepository.findByIdForUpdate(1L)).willReturn(Optional.of(course));
+		LocalDateTime past = NOW.minusDays(1);
+
+		assertErrorCode(() -> courseAdminService.addSession(1L, new SessionRequest(past, past.minusHours(1), "본사", 30)),
+				ErrorCode.SESSION_START_IN_PAST);
+		verify(courseSessionRepository, never()).save(any(CourseSession.class));
 	}
 
 	private static void assertErrorCode(ThrowingCallable call, ErrorCode expected) {

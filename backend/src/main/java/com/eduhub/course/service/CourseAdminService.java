@@ -10,6 +10,9 @@ import com.eduhub.course.repository.CourseRepository;
 import com.eduhub.course.repository.CourseSessionRepository;
 import com.eduhub.global.error.BusinessException;
 import com.eduhub.global.error.ErrorCode;
+import java.time.Clock;
+import java.time.LocalDateTime;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 관리자의 과정·회차 등록·수정·종료 (FR-03). 삭제는 하지 않고 종료 상태로 바꾼다 (D-03).
  * 회차의 confirmed_count를 덮어쓰지 않도록 회차를 바꾸는 모든 경로는 회차 행을 잠근다 (NFR-01, D-21).
  * 과정을 바꾸는 경로는 과정 행을 먼저 잠근다. 잠금 순서: 과정 → 회차 (D-32).
+ * 시작한 회차는 수정할 수 없고 회차 시작 시각은 현재 이후여야 한다 (D-45, 현재 시각은 Clock).
  */
 @Service
 @Transactional(readOnly = true)
@@ -24,10 +28,13 @@ public class CourseAdminService {
 
 	private final CourseRepository courseRepository;
 	private final CourseSessionRepository courseSessionRepository;
+	private final Clock clock;
 
-	public CourseAdminService(CourseRepository courseRepository, CourseSessionRepository courseSessionRepository) {
+	public CourseAdminService(CourseRepository courseRepository, CourseSessionRepository courseSessionRepository,
+			Clock clock) {
 		this.courseRepository = courseRepository;
 		this.courseSessionRepository = courseSessionRepository;
+		this.clock = clock;
 	}
 
 	@Transactional
@@ -60,6 +67,7 @@ public class CourseAdminService {
 	@Transactional
 	public SessionResponse addSession(Long courseId, SessionRequest request) {
 		Course course = findCourse(courseId);
+		CourseSession.validateFutureStart(request.startsAt(), LocalDateTime.now(clock));
 		int nextNo = courseSessionRepository.findMaxSessionNo(courseId) + 1;
 		CourseSession session = courseSessionRepository.save(CourseSession.create(
 				course, nextNo, request.startsAt(), request.endsAt(), request.location(), request.capacity()));
@@ -69,7 +77,8 @@ public class CourseAdminService {
 	@Transactional
 	public SessionResponse updateSession(Long sessionId, SessionRequest request) {
 		CourseSession session = findSession(sessionId);
-		session.update(request.startsAt(), request.endsAt(), request.location(), request.capacity());
+		session.update(request.startsAt(), request.endsAt(), request.location(), request.capacity(),
+				LocalDateTime.now(clock));
 		return SessionResponse.from(session);
 	}
 
