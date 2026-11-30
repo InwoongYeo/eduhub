@@ -27,7 +27,7 @@ Spring Boot 4.1.2 · Java 21 · Gradle Kotlin DSL. 기본 패키지는 `com.eduh
 
 - 컨트롤러는 엔티티 대신 `dto`를 반환한다. `open-in-view: false`이므로 지연 로딩 연관은 서비스(트랜잭션 안)에서 DTO로 바꾼다
 - 연관관계는 `@ManyToOne(fetch = FetchType.LAZY)`, enum은 `@Enumerated(EnumType.STRING)`
-- 엔티티: `protected` 기본 생성자, 정적 팩토리 `create(...)`, setter 없음. 상태 규칙(종료된 과정·회차 변경 불가, 시각 순서, 정원 ≥ 확정 인원)은 엔티티 메서드가 검사한다
+- 엔티티: `protected` 기본 생성자, 정적 팩토리 `create(...)`, setter 없음. 상태 규칙(종료된 과정·회차 변경 불가, 시작한 회차 수정 불가, 시각 순서, 정원 ≥ 확정 인원)은 엔티티 메서드가 검사한다. 현재 시각은 엔티티가 읽지 않고 서비스가 주입받은 `Clock`으로 넘긴다. 회차 시작 시각은 현재 이후여야 한다(D-45): 수정은 `CourseSession.update(..., now)`가, 추가는 서비스가 `CourseSession.validateFutureStart`로 검사하고 `create`는 검사하지 않는다(테스트·초기 데이터가 과거 시작 회차를 만들 수 있게)
 - 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 모든 프로필에서 JPA는 `ddl-auto: validate` (D-20)
 - 엔티티를 바꾸면 새 `V{n}__*.sql`을 추가하고 기존 마이그레이션은 고치지 않는다. SQL은 MySQL 8.4와 H2(MySQL 모드) 양쪽에서 실행돼야 한다(`ALTER TABLE`은 문장 하나에 변경 하나)
 - `Instant`는 `preferred_instant_jdbc_type: TIMESTAMP`로 `DATETIME(6)`에 매핑된다
