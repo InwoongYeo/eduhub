@@ -1,6 +1,7 @@
 package com.eduhub.enrollment.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -50,4 +51,30 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
 			order by e.appliedAt desc, e.id desc""")
 	List<MyEnrollmentRow> findMyEnrollments(@Param("employeeId") Long employeeId,
 			@Param("status") EnrollmentStatus status);
+
+	/**
+	 * 회차 명단 (FR-08). CONFIRMED·COMPLETED·WAITING 행만, SQL 1개로 사용자 정보와 대기 순번을 함께 읽는다.
+	 * 정렬은 신청 시각 오름차순, 같으면 id 오름차순.
+	 * 대기 순번 비교식은 {@link #countWaitingAhead}·{@link #findMyEnrollments}와 같아야 한다(D-36).
+	 * 바꾸면 셋을 함께 바꾼다.
+	 */
+	@Query("""
+			select new com.eduhub.enrollment.repository.RosterRow(
+			         e.id, u.id, u.name, u.email, e.status, e.appliedAt,
+			         case when e.status = com.eduhub.enrollment.domain.EnrollmentStatus.WAITING then
+			           (select count(w) + 1 from Enrollment w
+			             where w.session = e.session
+			               and w.status = com.eduhub.enrollment.domain.EnrollmentStatus.WAITING
+			               and (w.appliedAt < e.appliedAt or (w.appliedAt = e.appliedAt and w.id < e.id)))
+			         end)
+			from Enrollment e join e.employee u
+			where e.session.id = :sessionId
+			  and e.status in (com.eduhub.enrollment.domain.EnrollmentStatus.CONFIRMED,
+			                   com.eduhub.enrollment.domain.EnrollmentStatus.COMPLETED,
+			                   com.eduhub.enrollment.domain.EnrollmentStatus.WAITING)
+			order by e.appliedAt asc, e.id asc""")
+	List<RosterRow> findRoster(@Param("sessionId") Long sessionId);
+
+	/** 회차에서 주어진 임직원들의 신청을 한 번에 조회한다 (FR-08). 잠금 없음: 회차 잠금은 호출하는 서비스가 먼저 잡는다. */
+	List<Enrollment> findBySessionIdAndEmployeeIdIn(Long sessionId, Collection<Long> employeeIds);
 }

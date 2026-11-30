@@ -68,6 +68,8 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/api/v1/sessions/*/enrollments/me/cancel").hasRole("EMPLOYEE")
 						// FR-07: 내 신청 내역은 임직원만 (D-43)
 						.requestMatchers(HttpMethod.GET, "/api/v1/me/enrollments").hasRole("EMPLOYEE")
+						// FR-08: 관리자 API는 /api/v1/admin 아래, ADMIN만 (D-44)
+						.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 						// FR-03: 과정·회차 등록·수정·종료는 관리자만
 						.requestMatchers("/api/v1/courses", "/api/v1/courses/**", "/api/v1/sessions/**").hasRole("ADMIN")
 						.anyRequest().authenticated())

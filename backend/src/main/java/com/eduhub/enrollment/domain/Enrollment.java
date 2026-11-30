@@ -1,6 +1,7 @@
 package com.eduhub.enrollment.domain;
 
 import java.time.Instant;
+import java.util.Optional;
 
 import com.eduhub.course.domain.CourseSession;
 import com.eduhub.global.error.BusinessException;
@@ -117,6 +118,22 @@ public class Enrollment {
 			throw new IllegalStateException("대기 상태가 아닌 신청은 승급할 수 없습니다: " + status);
 		}
 		this.status = EnrollmentStatus.CONFIRMED;
+	}
+
+	/**
+	 * 수료 처리한다 (FR-08). CONFIRMED면 COMPLETED로 바꾸고 빈 값을 반환한다.
+	 * 그 밖의 상태는 바꾸지 않고 실패 사유를 반환한다. 일괄 처리의 실패는 정상 결과라 예외를 쓰지 않는다.
+	 */
+	public Optional<CompletionFailureReason> complete() {
+		return switch (status) {
+			case CONFIRMED -> {
+				this.status = EnrollmentStatus.COMPLETED;
+				yield Optional.empty();
+			}
+			case WAITING -> Optional.of(CompletionFailureReason.WAITING);
+			case CANCELLED -> Optional.of(CompletionFailureReason.CANCELLED);
+			case COMPLETED -> Optional.of(CompletionFailureReason.ALREADY_COMPLETED);
+		};
 	}
 
 	public Long getId() {
