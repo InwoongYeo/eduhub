@@ -94,6 +94,29 @@ class CourseSessionTest {
 	}
 
 	@Test
+	void 시작_1분_전에는_수료_처리할_수_없어_E007이다() {
+		assertErrorCode(() -> session(1).checkCompletable(STARTS_AT.minusMinutes(1)), ErrorCode.COMPLETION_BEFORE_START);
+	}
+
+	@Test
+	void 시작_시각_정각부터_수료_처리할_수_있다() {
+		assertThatCode(() -> session(1).checkCompletable(STARTS_AT)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void 시작_이후에는_수료_처리할_수_있다() {
+		assertThatCode(() -> session(1).checkCompletable(STARTS_AT.plusMinutes(1))).doesNotThrowAnyException();
+	}
+
+	@Test
+	void 종료된_회차도_시작_이후면_수료_처리할_수_있다() {
+		CourseSession session = session(1);
+		session.close();
+
+		assertThatCode(() -> session.checkCompletable(STARTS_AT.plusDays(1))).doesNotThrowAnyException();
+	}
+
+	@Test
 	void 종료되고_시작도_지났으면_E002가_먼저다() {
 		CourseSession session = session(1);
 		session.close();

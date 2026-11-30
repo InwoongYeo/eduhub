@@ -26,6 +26,10 @@
       "description": "수강 신청"
     },
     {
+      "name": "Admin Enrollment",
+      "description": "관리자 회차 명단·수료 처리 (FR-08)"
+    },
+    {
       "name": "Health",
       "description": "서버 상태 확인"
     },
@@ -552,6 +556,99 @@
         }
       }
     },
+    "/api/v1/admin/sessions/{sessionId}/completions": {
+      "post": {
+        "tags": [
+          "Admin Enrollment"
+        ],
+        "summary": "수료 일괄 처리",
+        "description": "확정(CONFIRMED) 신청을 수료(COMPLETED)로 바꾼다. 사원 ID는 1~200개이고 중복은 한 번만 처리한다. 일부가 실패해도 성공한 건은 반영하고 200을 돌려주므로, 응답의 failed에서 처리되지 않은 사원과 사유를 반드시 확인한다. 회차 시작 시각 이후에만 처리할 수 있다",
+        "operationId": "complete",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "처리 완료 (일부 또는 전부 실패해도 200, failed 확인)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 본문이 올바르지 않음",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 실패",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "회차가 없음",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "회차 시작 전",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sessions/{sessionId}/enrollments/me": {
       "get": {
         "tags": [
@@ -705,6 +802,69 @@
                   "additionalProperties": {
                     "type": "string"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/sessions/{sessionId}/roster": {
+      "get": {
+        "tags": [
+          "Admin Enrollment"
+        ],
+        "summary": "회차 명단 조회",
+        "description": "회차 정보와 확정·수료자(confirmed), 대기자(waiting)를 신청순으로 돌려준다. 대기자에는 대기 순번(waitingNo)을 담는다. 취소한 신청은 제외하며 페이지 없이 전체를 돌려준다",
+        "operationId": "roster",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "조회 성공",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 실패",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "관리자가 아님",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "회차가 없음",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -921,6 +1081,79 @@
           }
         }
       },
+      "CompletionRequest": {
+        "type": "object",
+        "properties": {
+          "employeeIds": {
+            "type": "array",
+            "description": "수료 처리할 사원 ID 목록. 1~200개, 같은 ID는 한 번만 처리한다",
+            "example": [
+              12,
+              15,
+              21
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "exclusiveMinimum": 0
+            },
+            "maxItems": 200,
+            "minItems": 1
+          }
+        },
+        "required": [
+          "employeeIds"
+        ]
+      },
+      "CompletionFailure": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "사원 ID",
+            "example": 21
+          },
+          "reason": {
+            "type": "string",
+            "description": "실패 사유: NOT_ENROLLED, WAITING, CANCELLED, ALREADY_COMPLETED",
+            "enum": [
+              "NOT_ENROLLED",
+              "WAITING",
+              "CANCELLED",
+              "ALREADY_COMPLETED"
+            ]
+          }
+        },
+        "required": [
+          "employeeId",
+          "reason"
+        ]
+      },
+      "CompletionResponse": {
+        "type": "object",
+        "properties": {
+          "completed": {
+            "type": "array",
+            "description": "이번 요청으로 COMPLETED가 된 사원 ID. 요청 순서(중복 제거 후)",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "failed": {
+            "type": "array",
+            "description": "처리하지 않은 사원과 사유. 요청 순서(중복 제거 후). 비어 있지 않으면 일부 실패다",
+            "items": {
+              "$ref": "#/components/schemas/CompletionFailure"
+            }
+          }
+        },
+        "required": [
+          "completed",
+          "failed"
+        ]
+      },
       "MyEnrollmentResponse": {
         "type": "object",
         "properties": {
@@ -1084,6 +1317,150 @@
             }
           }
         }
+      },
+      "RosterEntry": {
+        "type": "object",
+        "properties": {
+          "enrollmentId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "신청 ID",
+            "example": 12
+          },
+          "employeeId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "사원 ID(사번으로 사용)",
+            "example": 5
+          },
+          "name": {
+            "type": "string",
+            "description": "이름",
+            "example": "홍길동"
+          },
+          "email": {
+            "type": "string",
+            "description": "이메일",
+            "example": "hong@test.local"
+          },
+          "status": {
+            "type": "string",
+            "description": "신청 상태: CONFIRMED, COMPLETED, WAITING",
+            "enum": [
+              "CONFIRMED",
+              "WAITING",
+              "CANCELLED",
+              "COMPLETED"
+            ]
+          },
+          "appliedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "신청(재신청이면 마지막 신청) 시각"
+          },
+          "waitingNo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "WAITING일 때만 현재 대기 순번(1부터), 그 밖은 null",
+            "example": 2
+          }
+        },
+        "required": [
+          "appliedAt",
+          "email",
+          "employeeId",
+          "enrollmentId",
+          "name",
+          "status",
+          "waitingNo"
+        ]
+      },
+      "RosterResponse": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "회차 ID",
+            "example": 3
+          },
+          "courseTitle": {
+            "type": "string",
+            "description": "과정 제목",
+            "example": "자바 기초"
+          },
+          "sessionNo": {
+            "type": "integer",
+            "format": "int32",
+            "description": "회차 번호",
+            "example": 1
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "회차 시작 일시"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "회차 종료 일시"
+          },
+          "location": {
+            "type": "string",
+            "description": "장소",
+            "example": "본사 5층"
+          },
+          "sessionStatus": {
+            "type": "string",
+            "description": "회차 상태: OPEN, CLOSED",
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "capacity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "정원",
+            "example": 30
+          },
+          "confirmedCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "확정 인원(수료자 포함)",
+            "example": 28
+          },
+          "confirmed": {
+            "type": "array",
+            "description": "CONFIRMED·COMPLETED 신청. 신청순",
+            "items": {
+              "$ref": "#/components/schemas/RosterEntry"
+            }
+          },
+          "waiting": {
+            "type": "array",
+            "description": "WAITING 신청. 대기 순번순",
+            "items": {
+              "$ref": "#/components/schemas/RosterEntry"
+            }
+          }
+        },
+        "required": [
+          "capacity",
+          "confirmed",
+          "confirmedCount",
+          "courseTitle",
+          "endsAt",
+          "location",
+          "sessionId",
+          "sessionNo",
+          "sessionStatus",
+          "startsAt",
+          "waiting"
+        ]
       }
     },
     "securitySchemes": {

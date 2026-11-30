@@ -21,6 +21,10 @@ public interface CourseSessionRepository extends JpaRepository<CourseSession, Lo
 	@Query("select s from CourseSession s where s.id = :id")
 	Optional<CourseSession> findByIdForUpdate(@Param("id") Long id);
 
+	/** 회차와 과정을 한 번에 조회한다(잠금 없음, FR-08 명단 조회용). */
+	@Query("select s from CourseSession s join fetch s.course where s.id = :id")
+	Optional<CourseSession> findWithCourseById(@Param("id") Long id);
+
 	/**
 	 * 과정의 회차를 모두 쓰기 잠금으로 조회한다. InnoDB는 uk_course_session_no 인덱스 순서로 행과 마지막 행 뒤 간격까지 잠근다
 	 * (order by는 결과 정렬일 뿐). 과정 행을 먼저 잠근 뒤 호출한다 (D-32).

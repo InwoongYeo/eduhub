@@ -13,6 +13,8 @@ import com.eduhub.global.error.ErrorCode;
 import com.eduhub.user.domain.Role;
 import com.eduhub.user.domain.User;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class EnrollmentTest {
 
@@ -112,6 +114,23 @@ class EnrollmentTest {
 		assertThat(enrollmentWith(EnrollmentStatus.WAITING).isConfirmed()).isFalse();
 		assertThat(enrollmentWith(EnrollmentStatus.CANCELLED).isConfirmed()).isFalse();
 		assertThat(enrollmentWith(EnrollmentStatus.COMPLETED).isConfirmed()).isFalse();
+	}
+
+	@Test
+	void 확정_신청을_수료_처리하면_수료가_되고_사유는_비어_있다() {
+		Enrollment enrollment = enrollmentWith(EnrollmentStatus.CONFIRMED);
+
+		assertThat(enrollment.complete()).isEmpty();
+		assertThat(enrollment.getStatus()).isEqualTo(EnrollmentStatus.COMPLETED);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"WAITING,WAITING", "CANCELLED,CANCELLED", "COMPLETED,ALREADY_COMPLETED"})
+	void 확정이_아닌_신청을_수료_처리하면_사유를_반환하고_상태는_그대로다(EnrollmentStatus status, CompletionFailureReason reason) {
+		Enrollment enrollment = enrollmentWith(status);
+
+		assertThat(enrollment.complete()).contains(reason);
+		assertThat(enrollment.getStatus()).isEqualTo(status);
 	}
 
 	@Test

@@ -131,6 +131,17 @@ public class CourseSession {
 	}
 
 	/**
+	 * 수료 처리가 가능한지 검사한다 (FR-08). 시작 시각 전이면 E007이다.
+	 * 종료(CLOSED)된 회차는 검사하지 않는다: 회차 종료는 운영을 마친 뒤의 정리이고,
+	 * D-03의 수정 불가는 회차 자체(일정·정원)에 대한 것이지 신청 상태 변경이 아니다 (설계 Q3).
+	 */
+	public void checkCompletable(LocalDateTime now) {
+		if (now.isBefore(startsAt)) {
+			throw new BusinessException(ErrorCode.COMPLETION_BEFORE_START);
+		}
+	}
+
+	/**
 	 * 확정 인원을 1 줄인다 (FR-06). 0이면 서비스의 버그다.
 	 * 회차 행 잠금(findByIdForUpdate) 안에서만 호출해야 한다.
 	 */

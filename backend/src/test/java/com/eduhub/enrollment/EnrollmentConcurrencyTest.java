@@ -7,9 +7,11 @@ import static org.assertj.core.api.Assertions.fail;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -24,11 +26,14 @@ import com.eduhub.course.dto.SessionRequest;
 import com.eduhub.course.repository.CourseRepository;
 import com.eduhub.course.repository.CourseSessionRepository;
 import com.eduhub.course.service.CourseAdminService;
+import com.eduhub.enrollment.domain.CompletionFailureReason;
 import com.eduhub.enrollment.domain.Enrollment;
 import com.eduhub.enrollment.domain.EnrollmentStatus;
+import com.eduhub.enrollment.dto.CompletionResponse;
 import com.eduhub.enrollment.dto.EnrollmentResponse;
 import com.eduhub.enrollment.repository.EnrollmentRepository;
 import com.eduhub.enrollment.repository.MyEnrollmentRow;
+import com.eduhub.enrollment.service.CompletionService;
 import com.eduhub.enrollment.service.EnrollmentService;
 import com.eduhub.global.error.BusinessException;
 import com.eduhub.global.error.ErrorCode;
@@ -44,6 +49,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
@@ -85,6 +91,10 @@ class EnrollmentConcurrencyTest {
 	private EnrollmentRepository enrollmentRepository;
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+	@Autowired
+	private CompletionService completionService;
+	@Autowired
+	private TransactionTemplate transactionTemplate;
 
 	private Long courseId;
 	private List<Long> userIds;
@@ -527,5 +537,70 @@ class EnrollmentConcurrencyTest {
 				});
 		assertThat(confirmedCountOf(sessionId)).isZero();
 		assertThat(dbCountOf(sessionId, EnrollmentStatus.CANCELLED)).isEqualTo(1);
+	}
+
+	/**
+	 * 같은 20명을 두 관리자가 동시에 수료 처리한다. 회차 행 락이 없으면 둘 다 CONFIRMED로 읽어 같은 사람을 모두
+	 * 성공으로 보고할 수 있다(확률적). 락이 있으면 한쪽이 전원 성공, 다른 쪽이 전원 ALREADY_COMPLETED다.
+	 */
+	@Test
+	@DisplayName("P1: 같은 20명을 두 관리자가 동시에 수료 처리하면 각 사람은 한쪽에서만 성공하고 나머지는 ALREADY_COMPLETED이며 확정 인원은 그대로다")
+	void 같은_20명을_동시에_수료_처리하면_각_사람은_한쪽에서만_성공한다() throws Exception {
+		int size = 20;
+		Course course = courseRepository.findById(courseId).orElseThrow();
+		CourseSession past = CourseSession.create(course, courseSessionRepository.findMaxSessionNo(courseId) + 1,
+				LocalDateTime.now().minusDays(1), LocalDateTime.now().minusDays(1).plusHours(8), "대강당", size);
+		Long sessionId = courseSessionRepository.save(past).getId();
+		List<Long> employeeIds = userIds.subList(0, size);
+		// 커밋돼야 하므로 TransactionTemplate 안에서 자리 확보와 CONFIRMED 저장을 한 번에 한다
+		transactionTemplate.executeWithoutResult(status -> {
+			CourseSession session = courseSessionRepository.findById(sessionId).orElseThrow();
+			for (Long employeeId : employeeIds) {
+				assertThat(session.reserveSeat()).isTrue();
+				User employee = userRepository.findById(employeeId).orElseThrow();
+				enrollmentRepository.save(Enrollment.create(employee, session, EnrollmentStatus.CONFIRMED));
+			}
+		});
+		assertThat(confirmedCountOf(sessionId)).isEqualTo(size);
+
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		List<CompletionResponse> responses = new ArrayList<>();
+		try {
+			CountDownLatch ready = new CountDownLatch(2);
+			CountDownLatch start = new CountDownLatch(1);
+			List<Future<CompletionResponse>> futures = new ArrayList<>();
+			for (int i = 0; i < 2; i++) {
+				futures.add(executor.submit(() -> {
+					ready.countDown();
+					start.await();
+					return completionService.complete(sessionId, employeeIds);
+				}));
+			}
+			if (!ready.await(30, TimeUnit.SECONDS)) {
+				fail("작업 스레드가 30초 안에 출발 대기 상태가 되지 않았다");
+			}
+			start.countDown();
+			for (Future<CompletionResponse> future : futures) {
+				responses.add(future.get(30, TimeUnit.SECONDS));
+			}
+		} finally {
+			executor.shutdownNow();
+		}
+
+		Set<Long> union = new HashSet<>();
+		int overlap = 0;
+		for (CompletionResponse response : responses) {
+			for (Long id : response.completed()) {
+				if (!union.add(id)) {
+					overlap++;
+				}
+			}
+			assertThat(response.completed().size() + response.failed().size()).isEqualTo(size);
+			assertThat(response.failed()).allSatisfy(f -> assertThat(f.reason()).isEqualTo(CompletionFailureReason.ALREADY_COMPLETED));
+		}
+		assertThat(overlap).as("두 응답에 모두 성공으로 보고된 사람 수").isZero();
+		assertThat(union).containsExactlyInAnyOrderElementsOf(employeeIds);
+		assertThat(dbCountOf(sessionId, EnrollmentStatus.COMPLETED)).isEqualTo(size);
+		assertThat(confirmedCountOf(sessionId)).isEqualTo(size);
 	}
 }
