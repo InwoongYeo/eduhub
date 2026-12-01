@@ -2,6 +2,7 @@ package com.eduhub.course.service;
 
 import com.eduhub.course.domain.Course;
 import com.eduhub.course.domain.CourseSession;
+import com.eduhub.course.domain.SessionUpdatedEvent;
 import com.eduhub.course.dto.CourseRequest;
 import com.eduhub.course.dto.CourseResponse;
 import com.eduhub.course.dto.SessionRequest;
@@ -13,6 +14,7 @@ import com.eduhub.global.error.ErrorCode;
 import java.time.Clock;
 import java.time.LocalDateTime;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,12 +31,14 @@ public class CourseAdminService {
 	private final CourseRepository courseRepository;
 	private final CourseSessionRepository courseSessionRepository;
 	private final Clock clock;
+	private final ApplicationEventPublisher events;
 
 	public CourseAdminService(CourseRepository courseRepository, CourseSessionRepository courseSessionRepository,
-			Clock clock) {
+			Clock clock, ApplicationEventPublisher events) {
 		this.courseRepository = courseRepository;
 		this.courseSessionRepository = courseSessionRepository;
 		this.clock = clock;
+		this.events = events;
 	}
 
 	@Transactional
@@ -74,11 +78,16 @@ public class CourseAdminService {
 		return SessionResponse.from(session);
 	}
 
+	/**
+	 * 회차를 수정한다. 수정이 성공하면 빈자리만큼 대기자를 승급한다(D-41, {@code WaitlistPromotionListener}, 같은 트랜잭션).
+	 * 잠금 앞에 일반 SELECT를 두지 않는다 (D-36 스냅숏 전제).
+	 */
 	@Transactional
 	public SessionResponse updateSession(Long sessionId, SessionRequest request) {
 		CourseSession session = findSession(sessionId);
 		session.update(request.startsAt(), request.endsAt(), request.location(), request.capacity(),
 				LocalDateTime.now(clock));
+		events.publishEvent(new SessionUpdatedEvent(session));
 		return SessionResponse.from(session);
 	}
 
