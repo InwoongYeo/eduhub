@@ -68,6 +68,7 @@ class EnrollmentConcurrencyTest {
 	private static final int THREADS = 32;
 	private static final int N5_ROUNDS = 5;
 	private static final int N5_ADMIN_UPDATES = 50;
+	private static final int G_ROUNDS = 5;
 
 	@Container
 	@ServiceConnection
@@ -602,5 +603,106 @@ class EnrollmentConcurrencyTest {
 		assertThat(union).containsExactlyInAnyOrderElementsOf(employeeIds);
 		assertThat(dbCountOf(sessionId, EnrollmentStatus.COMPLETED)).isEqualTo(size);
 		assertThat(confirmedCountOf(sessionId)).isEqualTo(size);
+	}
+
+	/** N5처럼 2099년 시각 그대로 정원만 바꾸는 회차 수정 작업. 반환값은 쓰지 않으므로 null을 돌려준다. */
+	private Callable<EnrollmentResponse> updateTask(Long sessionId, int capacity) {
+		return () -> {
+			courseAdminService.updateSession(sessionId, new SessionRequest(
+					LocalDateTime.of(2099, 1, 1, 10, 0), LocalDateTime.of(2099, 1, 1, 18, 0), "대강당", capacity));
+			return null;
+		};
+	}
+
+	/** G1~G3 준비: 정원 5 회차에 0~14번이 순서대로 신청(확정 0~4, 대기 5~14). 라운드마다 이 테스트의 승급 알림을 비워 그 라운드 것만 센다. */
+	private Long prepareGrowthRound() {
+		jdbcTemplate.update("DELETE FROM notification WHERE type = 'WAITLIST_PROMOTED' AND employee_id IN "
+				+ "(SELECT id FROM users WHERE email LIKE 'load-%@test.local')");
+		Long sessionId = createSession(5);
+		enrollInOrder(sessionId, 15);
+		assertThat(dbCountOf(sessionId, EnrollmentStatus.CONFIRMED)).isEqualTo(5);
+		assertThat(dbCountOf(sessionId, EnrollmentStatus.WAITING)).isEqualTo(10);
+		return sessionId;
+	}
+
+	@Test
+	@DisplayName("G1: 정원 5(확정 5, 대기 10)에서 정원 10 수정과 신규 신청 10건이 동시에 실행돼도 확정 10, 확정자 0~9번, 승급 알림은 5~9번에게 1건씩이다 (여러 라운드)")
+	void 정원_증가_수정과_신규_신청이_동시에_실행돼도_앞선_대기자부터_승급된다() throws Exception {
+		for (int round = 1; round <= G_ROUNDS; round++) {
+			Long sessionId = prepareGrowthRound();
+			List<Callable<EnrollmentResponse>> tasks = new ArrayList<>();
+			tasks.add(updateTask(sessionId, 10));
+			for (int i = 15; i < 25; i++) {
+				Long userId = userIds.get(i);
+				tasks.add(() -> enrollmentService.enroll(sessionId, userId));
+			}
+
+			List<Object> results = runConcurrently(tasks);
+
+			assertThat(results.stream().filter(r -> r instanceof Throwable).toList()).as("라운드 %d 예외", round).isEmpty();
+			assertThat(dbCountOf(sessionId, EnrollmentStatus.CONFIRMED)).as("라운드 %d 확정 행", round).isEqualTo(10);
+			assertThat(confirmedCountOf(sessionId)).as("라운드 %d confirmed_count", round).isEqualTo(10);
+			assertThat(employeeIdsWith(sessionId, EnrollmentStatus.CONFIRMED)).as("라운드 %d 확정자", round)
+					.containsExactlyElementsOf(userIds.subList(0, 10));
+			assertThat(currentWaitingNos(sessionId)).as("라운드 %d 대기 순번", round)
+					.containsExactlyElementsOf(rangeClosed(1, 15));
+			assertThat(notifiedEmployeeIds("WAITLIST_PROMOTED")).as("라운드 %d 승급 알림", round)
+					.containsExactlyElementsOf(userIds.subList(5, 10));
+		}
+	}
+
+	@Test
+	@DisplayName("G2: 정원 5(확정 5, 대기 10)에서 정원 10 수정과 확정자 0~4번 취소가 동시에 실행돼도 확정자는 5~14번이고 승급 알림은 5~14번에게 1건씩이다 (여러 라운드)")
+	void 정원_증가_수정과_취소가_동시에_실행돼도_모든_대기자가_한_번씩만_승급된다() throws Exception {
+		for (int round = 1; round <= G_ROUNDS; round++) {
+			Long sessionId = prepareGrowthRound();
+			List<Callable<EnrollmentResponse>> tasks = new ArrayList<>();
+			tasks.add(updateTask(sessionId, 10));
+			tasks.addAll(cancelTasks(sessionId, userIds.subList(0, 5)));
+
+			List<Object> results = runConcurrently(tasks);
+
+			assertThat(results.stream().filter(r -> r instanceof Throwable).toList()).as("라운드 %d 예외", round).isEmpty();
+			assertThat(dbCountOf(sessionId, EnrollmentStatus.CONFIRMED)).as("라운드 %d 확정 행", round).isEqualTo(10);
+			assertThat(confirmedCountOf(sessionId)).as("라운드 %d confirmed_count", round).isEqualTo(10);
+			assertThat(employeeIdsWith(sessionId, EnrollmentStatus.CONFIRMED)).as("라운드 %d 확정자", round)
+					.containsExactlyElementsOf(userIds.subList(5, 15));
+			assertThat(dbCountOf(sessionId, EnrollmentStatus.WAITING)).as("라운드 %d 대기", round).isZero();
+			assertThat(dbCountOf(sessionId, EnrollmentStatus.CANCELLED)).as("라운드 %d 취소", round).isEqualTo(5);
+			assertThat(notifiedEmployeeIds("WAITLIST_PROMOTED")).as("라운드 %d 승급 알림", round)
+					.containsExactlyElementsOf(userIds.subList(5, 15));
+		}
+	}
+
+	@Test
+	@DisplayName("G3: 정원 5(확정 5, 대기 10)에서 정원 7·8·9·10 수정 4건이 동시에 실행되면 C005만 허용되고 최종 정원·확정 10, 확정자 0~9번, 승급 알림은 5~9번에게 1건씩이다 (여러 라운드)")
+	void 정원_증가_수정이_동시에_여러_건_실행돼도_정원과_확정_인원이_일치한다() throws Exception {
+		for (int round = 1; round <= G_ROUNDS; round++) {
+			Long sessionId = prepareGrowthRound();
+			List<Callable<EnrollmentResponse>> tasks = new ArrayList<>();
+			for (int capacity = 7; capacity <= 10; capacity++) {
+				tasks.add(updateTask(sessionId, capacity));
+			}
+
+			List<Object> results = runConcurrently(tasks);
+
+			assertThat(results.stream().filter(r -> r instanceof Throwable).toList()).as("라운드 %d 예외", round)
+					.allSatisfy(t -> {
+						assertThat(t).isInstanceOf(BusinessException.class);
+						assertThat(((BusinessException) t).getErrorCode()).isEqualTo(ErrorCode.CAPACITY_BELOW_CONFIRMED);
+					});
+			assertThat(results.get(3)).as("라운드 %d 정원 10 수정 결과", round).isNull();
+			Integer capacity = jdbcTemplate.queryForObject("SELECT capacity FROM course_session WHERE id = ?",
+					Integer.class, sessionId);
+			assertThat(capacity).as("라운드 %d 최종 정원", round).isEqualTo(10);
+			assertThat(dbCountOf(sessionId, EnrollmentStatus.CONFIRMED)).as("라운드 %d 확정 행", round).isEqualTo(10);
+			assertThat(confirmedCountOf(sessionId)).as("라운드 %d confirmed_count", round).isEqualTo(10);
+			assertThat(employeeIdsWith(sessionId, EnrollmentStatus.CONFIRMED)).as("라운드 %d 확정자", round)
+					.containsExactlyElementsOf(userIds.subList(0, 10));
+			assertThat(currentWaitingNos(sessionId)).as("라운드 %d 대기 순번", round)
+					.containsExactlyElementsOf(rangeClosed(1, 5));
+			assertThat(notifiedEmployeeIds("WAITLIST_PROMOTED")).as("라운드 %d 승급 알림", round)
+					.containsExactlyElementsOf(userIds.subList(5, 10));
+		}
 	}
 }

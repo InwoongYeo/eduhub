@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.data.domain.Limit;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @DataJpaTest(properties = {
@@ -477,6 +478,61 @@ class EnrollmentRepositoryTest {
 		assertThat(Hibernate.isInitialized(found.getCourse())).isTrue();
 		assertThat(found.getCourse().getTitle()).isEqualTo("자바 기초");
 		assertThat(courseSessionRepository.findWithCourseById(-1L)).isEmpty();
+	}
+
+	@Test
+	void 대기자를_Limit만큼_신청_시각_다음_id_순으로_조회하고_재신청_행은_뒤에_온다() {
+		Course course = courseRepository.save(Course.create("자바 기초", "입문", "개발"));
+		CourseSession s1 = session(course, 1);
+		Instant t = Instant.parse("2026-11-16T01:00:00Z");
+		// id가 가장 작지만 신청 시각이 늦은 재신청 행
+		Enrollment reapplied = enrollment(user("r@eduhub.local"), s1, EnrollmentStatus.WAITING, t.plusSeconds(10));
+		Enrollment first = enrollment(user("a@eduhub.local"), s1, EnrollmentStatus.WAITING, t);
+		Enrollment tieLow = enrollment(user("b@eduhub.local"), s1, EnrollmentStatus.WAITING, t.plusSeconds(1));
+		Enrollment tieHigh = enrollment(user("c@eduhub.local"), s1, EnrollmentStatus.WAITING, t.plusSeconds(1));
+		em.flush();
+		em.clear();
+
+		List<Enrollment> found = enrollmentRepository.findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
+				s1.getId(), EnrollmentStatus.WAITING, Limit.of(3));
+
+		assertThat(found).extracting(Enrollment::getId)
+				.containsExactly(first.getId(), tieLow.getId(), tieHigh.getId());
+		assertThat(found).extracting(Enrollment::getId).doesNotContain(reapplied.getId());
+	}
+
+	@Test
+	void 대기자_조회는_확정_수료_취소_행과_다른_회차_행을_제외한다() {
+		Course course = courseRepository.save(Course.create("자바 기초", "입문", "개발"));
+		CourseSession s1 = session(course, 1);
+		CourseSession s2 = session(course, 2);
+		Instant t = Instant.parse("2026-11-16T01:00:00Z");
+		enrollment(user("a@eduhub.local"), s1, EnrollmentStatus.CONFIRMED, t);
+		enrollment(user("b@eduhub.local"), s1, EnrollmentStatus.COMPLETED, t.plusSeconds(1));
+		enrollment(user("c@eduhub.local"), s1, EnrollmentStatus.CANCELLED, t.plusSeconds(2));
+		enrollment(user("d@eduhub.local"), s2, EnrollmentStatus.WAITING, t.plusSeconds(3));
+		Enrollment waiting = enrollment(user("e@eduhub.local"), s1, EnrollmentStatus.WAITING, t.plusSeconds(4));
+		em.flush();
+		em.clear();
+
+		List<Enrollment> found = enrollmentRepository.findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
+				s1.getId(), EnrollmentStatus.WAITING, Limit.of(10));
+
+		assertThat(found).extracting(Enrollment::getId).containsExactly(waiting.getId());
+	}
+
+	@Test
+	void 대기자가_Limit보다_적으면_있는_만큼만_조회한다() {
+		Course course = courseRepository.save(Course.create("자바 기초", "입문", "개발"));
+		CourseSession s1 = session(course, 1);
+		Instant t = Instant.parse("2026-11-16T01:00:00Z");
+		enrollment(user("a@eduhub.local"), s1, EnrollmentStatus.WAITING, t);
+		enrollment(user("b@eduhub.local"), s1, EnrollmentStatus.WAITING, t.plusSeconds(1));
+		em.flush();
+		em.clear();
+
+		assertThat(enrollmentRepository.findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
+				s1.getId(), EnrollmentStatus.WAITING, Limit.of(5))).hasSize(2);
 	}
 
 	@Test

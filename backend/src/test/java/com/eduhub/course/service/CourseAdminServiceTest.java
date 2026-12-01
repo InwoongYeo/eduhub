@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.time.Clock;
@@ -17,6 +18,7 @@ import com.eduhub.course.domain.Course;
 import com.eduhub.course.domain.CourseSession;
 import com.eduhub.course.domain.CourseStatus;
 import com.eduhub.course.domain.SessionStatus;
+import com.eduhub.course.domain.SessionUpdatedEvent;
 import com.eduhub.course.dto.CourseRequest;
 import com.eduhub.course.dto.SessionRequest;
 import com.eduhub.course.dto.SessionResponse;
@@ -28,8 +30,10 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class CourseAdminServiceTest {
@@ -39,6 +43,9 @@ class CourseAdminServiceTest {
 
 	@Mock
 	CourseSessionRepository courseSessionRepository;
+
+	@Mock
+	ApplicationEventPublisher events;
 
 	CourseAdminService courseAdminService;
 
@@ -50,7 +57,7 @@ class CourseAdminServiceTest {
 	@BeforeEach
 	void setUp() {
 		Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
-		courseAdminService = new CourseAdminService(courseRepository, courseSessionRepository, clock);
+		courseAdminService = new CourseAdminService(courseRepository, courseSessionRepository, clock, events);
 	}
 
 	@Test
@@ -201,6 +208,70 @@ class CourseAdminServiceTest {
 		assertErrorCode(() -> courseAdminService.addSession(1L, new SessionRequest(past, past.minusHours(1), "본사", 30)),
 				ErrorCode.SESSION_START_IN_PAST);
 		verify(courseSessionRepository, never()).save(any(CourseSession.class));
+	}
+
+	@Test
+	void 회차_수정에_성공하면_그_회차로_이벤트를_한_번_발행한다() {
+		CourseSession session = CourseSession.create(Course.create("자바 기초", "입문", "개발"),
+				1, start, start.plusHours(8), "본사", 30);
+		given(courseSessionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(session));
+
+		courseAdminService.updateSession(1L, new SessionRequest(start, start.plusHours(8), "별관", 40));
+
+		ArgumentCaptor<SessionUpdatedEvent> captor = ArgumentCaptor.forClass(SessionUpdatedEvent.class);
+		verify(events, times(1)).publishEvent(captor.capture());
+		assertThat(captor.getValue().session()).isSameAs(session);
+	}
+
+	@Test
+	void 수정에_실패하면_이벤트를_발행하지_않는다() {
+		Course course = Course.create("자바 기초", "입문", "개발");
+		// C005 정원 < 확정 인원
+		CourseSession full = CourseSession.create(course, 1, start, start.plusHours(8), "본사", 5);
+		full.reserveSeat();
+		full.reserveSeat();
+		given(courseSessionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(full));
+		assertErrorCode(() -> courseAdminService.updateSession(1L, new SessionRequest(start, start.plusHours(8), "본사", 1)),
+				ErrorCode.CAPACITY_BELOW_CONFIRMED);
+		// C004 종료된 회차
+		CourseSession closed = CourseSession.create(course, 2, start, start.plusHours(8), "본사", 5);
+		closed.close();
+		given(courseSessionRepository.findByIdForUpdate(2L)).willReturn(Optional.of(closed));
+		assertErrorCode(() -> courseAdminService.updateSession(2L, new SessionRequest(start, start.plusHours(8), "본사", 9)),
+				ErrorCode.SESSION_CLOSED);
+		// C002 없는 회차
+		given(courseSessionRepository.findByIdForUpdate(9L)).willReturn(Optional.empty());
+		assertErrorCode(() -> courseAdminService.updateSession(9L, new SessionRequest(start, start.plusHours(8), "본사", 9)),
+				ErrorCode.SESSION_NOT_FOUND);
+		// C007 시작한 회차
+		LocalDateTime started = NOW.minusMinutes(1);
+		CourseSession startedSession = CourseSession.create(course, 3, started, started.plusHours(8), "본사", 5);
+		given(courseSessionRepository.findByIdForUpdate(3L)).willReturn(Optional.of(startedSession));
+		assertErrorCode(() -> courseAdminService.updateSession(3L, new SessionRequest(start, start.plusHours(8), "본사", 9)),
+				ErrorCode.SESSION_ALREADY_STARTED);
+		// C008 과거 시각으로 수정
+		CourseSession open = CourseSession.create(course, 4, start, start.plusHours(8), "본사", 5);
+		given(courseSessionRepository.findByIdForUpdate(4L)).willReturn(Optional.of(open));
+		LocalDateTime past = NOW.minusDays(1);
+		assertErrorCode(() -> courseAdminService.updateSession(4L, new SessionRequest(past, past.plusHours(8), "본사", 9)),
+				ErrorCode.SESSION_START_IN_PAST);
+
+		verify(events, never()).publishEvent(any());
+	}
+
+	@Test
+	void 회차_추가와_종료는_이벤트를_발행하지_않는다() {
+		Course course = Course.create("자바 기초", "입문", "개발");
+		given(courseRepository.findByIdForUpdate(1L)).willReturn(Optional.of(course));
+		given(courseSessionRepository.findMaxSessionNo(1L)).willReturn(0);
+		given(courseSessionRepository.save(any(CourseSession.class))).willAnswer(inv -> inv.getArgument(0));
+		CourseSession session = CourseSession.create(course, 1, start, start.plusHours(8), "본사", 30);
+		given(courseSessionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(session));
+
+		courseAdminService.addSession(1L, new SessionRequest(start, start.plusHours(8), "본사", 30));
+		courseAdminService.closeSession(1L);
+
+		verify(events, never()).publishEvent(any());
 	}
 
 	private static void assertErrorCode(ThrowingCallable call, ErrorCode expected) {
