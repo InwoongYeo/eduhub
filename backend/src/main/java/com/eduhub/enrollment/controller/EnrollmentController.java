@@ -64,7 +64,7 @@ public class EnrollmentController {
 	}
 
 	@Operation(summary = "내 신청 취소",
-			description = "토큰 사용자의 해당 회차 신청을 취소한다. 확정 신청을 취소하면 대기 1순위가 자동 확정된다. 회차 시작 전까지만 취소할 수 있다")
+			description = "토큰 사용자의 해당 회차 신청을 취소한다. 확정 신청을 취소하면 빈자리를 대기 순서대로 채운다(비활성 대기자는 취소하고 다음 사람). 회차 시작 전까지만 취소할 수 있다")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "취소 완료 (status = CANCELLED)"),
 			@ApiResponse(responseCode = "401", description = "인증 실패",

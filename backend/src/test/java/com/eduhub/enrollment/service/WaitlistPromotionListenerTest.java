@@ -54,7 +54,7 @@ class WaitlistPromotionListenerTest {
 	@BeforeEach
 	void setUp() {
 		Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
-		listener = new WaitlistPromotionListener(enrollmentRepository, notificationService, clock);
+		listener = new WaitlistPromotionListener(new WaitlistPromoter(enrollmentRepository, notificationService), clock);
 	}
 
 	private CourseSession session(LocalDateTime start, int capacity, int confirmed) {

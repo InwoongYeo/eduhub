@@ -19,6 +19,8 @@ import com.eduhub.user.domain.User;
 import com.eduhub.user.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import org.hibernate.Hibernate;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -31,7 +33,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 		"spring.datasource.username=sa",
 		"spring.datasource.password=",
 		"spring.flyway.enabled=true",
-		"spring.jpa.hibernate.ddl-auto=validate"
+		"spring.jpa.hibernate.ddl-auto=validate",
+		"spring.jpa.properties.hibernate.generate_statistics=true"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 class EnrollmentRepositoryTest {
@@ -169,8 +172,8 @@ class EnrollmentRepositoryTest {
 	}
 
 	private Optional<Enrollment> nextToPromote(CourseSession session) {
-		return enrollmentRepository.findFirstBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
-				session.getId(), EnrollmentStatus.WAITING);
+		return enrollmentRepository.findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
+				session.getId(), EnrollmentStatus.WAITING, Limit.of(1)).stream().findFirst();
 	}
 
 	@Test
@@ -499,6 +502,27 @@ class EnrollmentRepositoryTest {
 		assertThat(found).extracting(Enrollment::getId)
 				.containsExactly(first.getId(), tieLow.getId(), tieHigh.getId());
 		assertThat(found).extracting(Enrollment::getId).doesNotContain(reapplied.getId());
+	}
+
+	@Test
+	void WL4_대기자와_임직원을_함께_읽어_활성_여부를_봐도_SQL은_1개이다() {
+		Course course = courseRepository.save(Course.create("자바 기초", "입문", "개발"));
+		CourseSession s1 = session(course, 1);
+		Instant t = Instant.parse("2026-11-16T01:00:00Z");
+		enrollment(user("a@eduhub.local"), s1, EnrollmentStatus.WAITING, t);
+		enrollment(user("b@eduhub.local"), s1, EnrollmentStatus.WAITING, t.plusSeconds(1));
+		enrollment(user("c@eduhub.local"), s1, EnrollmentStatus.WAITING, t.plusSeconds(2));
+		em.flush();
+		em.clear();
+		Statistics statistics = em.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+		statistics.clear();
+
+		List<Enrollment> found = enrollmentRepository.findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
+				s1.getId(), EnrollmentStatus.WAITING, Limit.of(3));
+		found.forEach(w -> assertThat(w.getEmployee().isActive()).isTrue());
+
+		assertThat(found).hasSize(3);
+		assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
 	}
 
 	@Test

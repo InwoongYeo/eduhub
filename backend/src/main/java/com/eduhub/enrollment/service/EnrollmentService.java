@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
-import java.util.Optional;
 
 import com.eduhub.course.domain.CourseSession;
 import com.eduhub.course.repository.CourseSessionRepository;
@@ -43,15 +42,17 @@ public class EnrollmentService {
 	private final UserRepository userRepository;
 	private final Clock clock;
 	private final NotificationService notificationService;
+	private final WaitlistPromoter waitlistPromoter;
 
 	public EnrollmentService(CourseSessionRepository courseSessionRepository,
 			EnrollmentRepository enrollmentRepository, UserRepository userRepository, Clock clock,
-			NotificationService notificationService) {
+			NotificationService notificationService, WaitlistPromoter waitlistPromoter) {
 		this.courseSessionRepository = courseSessionRepository;
 		this.enrollmentRepository = enrollmentRepository;
 		this.userRepository = userRepository;
 		this.clock = clock;
 		this.notificationService = notificationService;
+		this.waitlistPromoter = waitlistPromoter;
 	}
 
 	/**
@@ -109,8 +110,9 @@ public class EnrollmentService {
 	}
 
 	/**
-	 * 내 신청을 취소한다 (FR-06). 확정이던 신청이면 대기 1순위를 확정으로 승급하고(확정 인원 그대로),
-	 * 대기자가 없으면 확정 인원을 1 줄인다. 대기 신청 취소는 확정 인원을 바꾸지 않는다.
+	 * 내 신청을 취소한다 (FR-06). 확정이던 신청이면 자리를 비우고(확정 인원 -1),
+	 * 빈자리를 {@link WaitlistPromoter}가 채운다(비활성 대기자는 취소하고 넘어감, D-46).
+	 * 대기 신청 취소는 확정 인원을 바꾸지 않는다.
 	 * 판정 순서: C002, E004, E006, E005.
 	 * 첫 쿼리는 반드시 회차 잠금(findByIdForUpdate)이다. 그 앞에 일반 SELECT를 두지 않는다 (D-36 스냅숏 전제).
 	 */
@@ -125,14 +127,8 @@ public class EnrollmentService {
 		boolean wasConfirmed = mine.isConfirmed();
 		mine.cancel();
 		if (wasConfirmed) {
-			Optional<Enrollment> next = enrollmentRepository
-					.findFirstBySessionIdAndStatusOrderByAppliedAtAscIdAsc(sessionId, EnrollmentStatus.WAITING);
-			if (next.isPresent()) {
-				next.get().promote();
-				notificationService.record(next.get().getEmployee(), session, NotificationType.WAITLIST_PROMOTED);
-			} else {
-				session.releaseSeat();
-			}
+			session.releaseSeat();
+			waitlistPromoter.fillVacancies(session);
 		}
 		return EnrollmentResponse.of(enrollmentRepository.saveAndFlush(mine), null);
 	}
