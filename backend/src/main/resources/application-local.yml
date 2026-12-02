@@ -21,5 +21,8 @@ eduhub:
   employee:
     email: ${EMPLOYEE_EMAIL:employee@eduhub.local}
     password: ${EMPLOYEE_PASSWORD:local-employee-only}
+  employee2:
+    email: ${EMPLOYEE2_EMAIL:employee2@eduhub.local}
+    password: ${EMPLOYEE2_PASSWORD:local-employee2-only}
   jwt:
     secret: ${JWT_SECRET:local-only-jwt-secret-do-not-use-elsewhere}
