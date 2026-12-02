@@ -35,6 +35,8 @@ public class LocalDataInitializer implements ApplicationRunner {
 	private final String adminPassword;
 	private final String employeeEmail;
 	private final String employeePassword;
+	private final String employee2Email;
+	private final String employee2Password;
 
 	public LocalDataInitializer(UserRepository userRepository,
 			CourseRepository courseRepository,
@@ -43,7 +45,9 @@ public class LocalDataInitializer implements ApplicationRunner {
 			@Value("${eduhub.admin.email}") String adminEmail,
 			@Value("${eduhub.admin.password}") String adminPassword,
 			@Value("${eduhub.employee.email}") String employeeEmail,
-			@Value("${eduhub.employee.password}") String employeePassword) {
+			@Value("${eduhub.employee.password}") String employeePassword,
+			@Value("${eduhub.employee2.email}") String employee2Email,
+			@Value("${eduhub.employee2.password}") String employee2Password) {
 		this.userRepository = userRepository;
 		this.courseRepository = courseRepository;
 		this.courseSessionRepository = courseSessionRepository;
@@ -52,6 +56,8 @@ public class LocalDataInitializer implements ApplicationRunner {
 		this.adminPassword = adminPassword;
 		this.employeeEmail = employeeEmail;
 		this.employeePassword = employeePassword;
+		this.employee2Email = employee2Email;
+		this.employee2Password = employee2Password;
 	}
 
 	@Override
@@ -62,6 +68,7 @@ public class LocalDataInitializer implements ApplicationRunner {
 		}
 		userRepository.save(User.create(adminEmail, passwordEncoder.encode(adminPassword), "교육담당자", Role.ADMIN));
 		userRepository.save(User.create(employeeEmail, passwordEncoder.encode(employeePassword), "김사원", Role.EMPLOYEE));
+		userRepository.save(User.create(employee2Email, passwordEncoder.encode(employee2Password), "이사원", Role.EMPLOYEE));
 
 		LocalDate base = LocalDate.now().plusWeeks(2);
 

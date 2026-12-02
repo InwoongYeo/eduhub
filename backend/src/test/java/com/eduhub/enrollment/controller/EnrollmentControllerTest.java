@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
@@ -49,6 +50,24 @@ class EnrollmentControllerTest {
 
 	@Autowired
 	PasswordEncoder passwordEncoder;
+
+	@Value("${eduhub.employee2.email}")
+	String employee2Email;
+
+	@Value("${eduhub.employee2.password}")
+	String employee2Password;
+
+	@Test
+	void 두_번째_임직원으로_로그인하면_EMPLOYEE_토큰을_받는다() throws Exception {
+		String token = login(employee2Email, employee2Password);
+
+		mockMvc.perform(get("/api/v1/me/enrollments")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/v1/admin/sessions/{id}/roster", 1L)
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isForbidden());
+	}
 
 	@Test
 	void 임직원이_신청하면_201과_CONFIRMED를_받는다() throws Exception {
