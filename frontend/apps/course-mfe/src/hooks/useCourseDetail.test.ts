@@ -64,6 +64,16 @@ test('401이면 토큰을 지우고 unauthorized', async () => {
   expect(getToken()).toBeNull();
 });
 
+test('403이면 토큰을 지우고 unauthorized', async () => {
+  saveToken('employee');
+  getCourse.mockRejectedValue({ response: { status: 403, data: { message: '권한 없음' } } });
+
+  const { result } = renderHook(() => useCourseDetail(1));
+
+  await waitFor(() => expect(result.current.unauthorized).toBe(true));
+  expect(getToken()).toBeNull();
+});
+
 test('실패하면 서버 메시지를 error로 돌려준다', async () => {
   getCourse.mockRejectedValue({ response: { status: 404, data: { message: '과정을 찾을 수 없습니다.' } } });
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { GetCoursesStatusEnum, PageResponseCourseSummaryResponse } from '@eduhub/api-client';
 import { adminCourseApi } from '../api/courseApi';
-import { isUnauthorized, messageOf } from '../api/apiError';
+import { isAuthError, messageOf } from '../api/apiError';
 import { clearToken } from '../auth/adminSession';
 
 export interface UseAdminCoursesParams {
@@ -32,7 +32,7 @@ export function useAdminCourses({ keyword, status, page, size, reloadKey = 0 }: 
       })
       .catch((e: unknown) => {
         if (ignore) return;
-        if (isUnauthorized(e)) {
+        if (isAuthError(e)) {
           clearToken();
           setUnauthorized(true);
         }

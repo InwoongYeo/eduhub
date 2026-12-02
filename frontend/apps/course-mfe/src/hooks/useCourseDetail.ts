@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CourseDetailResponse } from '@eduhub/api-client';
 import { adminCourseApi } from '../api/courseApi';
-import { isUnauthorized, messageOf } from '../api/apiError';
+import { isAuthError, messageOf } from '../api/apiError';
 import { clearToken } from '../auth/adminSession';
 
 /** 과정 상세(회차 포함) 훅. courseId가 없으면 조회하지 않는다. reload()로 다시 불러온다. */
@@ -29,7 +29,7 @@ export function useCourseDetail(courseId?: number) {
       })
       .catch((e: unknown) => {
         if (ignore) return;
-        if (isUnauthorized(e)) {
+        if (isAuthError(e)) {
           clearToken();
           setUnauthorized(true);
         }

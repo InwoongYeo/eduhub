@@ -4,8 +4,10 @@ import {
   Alert, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Table, TableBody,
   TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
+import { formatDateTime } from '../domain/rosterView';
 import { useCourseMutations } from '../hooks/useCourseMutations';
 import { ConfirmDialog } from './ConfirmDialog';
+import { RosterDialog } from './RosterDialog';
 import { SessionFormDialog } from './SessionFormDialog';
 
 interface CourseDetailDialogProps {
@@ -19,13 +21,12 @@ interface CourseDetailDialogProps {
 
 type SessionForm = { mode: 'add' } | { mode: 'edit'; session: SessionResponse };
 
-const formatDateTime = (value?: string) => (value ? value.replace('T', ' ').slice(0, 16) : '');
-
 /** 과정 상세 대화상자: 회차 표와 회차 추가·수정·종료. 렌더링하면 열린다. */
 export function CourseDetailDialog({ detail, loading, error, onChanged, onUnauthorized, onClose }: CourseDetailDialogProps) {
   const mutations = useCourseMutations();
   const [form, setForm] = useState<SessionForm>();
   const [closing, setClosing] = useState<SessionResponse>();
+  const [rosterSessionId, setRosterSessionId] = useState<number>();
   const courseClosed = detail?.status === 'CLOSED';
 
   useEffect(() => {
@@ -99,6 +100,9 @@ export function CourseDetailDialog({ detail, loading, error, onChanged, onUnauth
                           : <Chip label="종료" size="small" />}
                       </TableCell>
                       <TableCell>
+                        <Button size="small" onClick={() => setRosterSessionId(s.id)}>
+                          명단
+                        </Button>
                         <Button size="small" disabled={closed} onClick={() => openForm({ mode: 'edit', session: s })}>
                           수정
                         </Button>
@@ -140,6 +144,14 @@ export function CourseDetailDialog({ detail, loading, error, onChanged, onUnauth
           error={mutations.error}
           onSubmit={submit}
           onCancel={() => setForm(undefined)}
+        />
+      )}
+      {rosterSessionId !== undefined && (
+        <RosterDialog
+          key={rosterSessionId}
+          sessionId={rosterSessionId}
+          onAuthError={onUnauthorized}
+          onClose={() => setRosterSessionId(undefined)}
         />
       )}
       {closing && (
