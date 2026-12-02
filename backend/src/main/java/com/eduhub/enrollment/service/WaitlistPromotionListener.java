@@ -2,18 +2,11 @@ package com.eduhub.enrollment.service;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.List;
 
 import com.eduhub.course.domain.CourseSession;
 import com.eduhub.course.domain.SessionStatus;
 import com.eduhub.course.domain.SessionUpdatedEvent;
-import com.eduhub.enrollment.domain.Enrollment;
-import com.eduhub.enrollment.domain.EnrollmentStatus;
-import com.eduhub.enrollment.repository.EnrollmentRepository;
-import com.eduhub.notification.domain.NotificationType;
-import com.eduhub.notification.service.NotificationService;
 import org.springframework.context.event.EventListener;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,14 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class WaitlistPromotionListener {
 
-	private final EnrollmentRepository enrollmentRepository;
-	private final NotificationService notificationService;
+	private final WaitlistPromoter waitlistPromoter;
 	private final Clock clock;
 
-	public WaitlistPromotionListener(EnrollmentRepository enrollmentRepository,
-			NotificationService notificationService, Clock clock) {
-		this.enrollmentRepository = enrollmentRepository;
-		this.notificationService = notificationService;
+	public WaitlistPromotionListener(WaitlistPromoter waitlistPromoter, Clock clock) {
+		this.waitlistPromoter = waitlistPromoter;
 		this.clock = clock;
 	}
 
@@ -50,18 +40,6 @@ public class WaitlistPromotionListener {
 		if (!LocalDateTime.now(clock).isBefore(session.getStartsAt())) {
 			return;
 		}
-		int free = session.getRemainingSeats();
-		if (free <= 0) {
-			return;
-		}
-		List<Enrollment> waiters = enrollmentRepository.findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
-				session.getId(), EnrollmentStatus.WAITING, Limit.of(free));
-		for (Enrollment waiter : waiters) {
-			if (!session.reserveSeat()) {
-				throw new IllegalStateException("빈자리가 있는데 자리를 확보하지 못했습니다. sessionId=" + session.getId());
-			}
-			waiter.promote();
-			notificationService.record(waiter.getEmployee(), session, NotificationType.WAITLIST_PROMOTED);
-		}
+		waitlistPromoter.fillVacancies(session);
 	}
 }

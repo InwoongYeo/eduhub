@@ -3,6 +3,7 @@ package com.eduhub.enrollment.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 import com.eduhub.course.domain.Course;
@@ -38,6 +40,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -69,7 +72,7 @@ class EnrollmentServiceTest {
 	@BeforeEach
 	void 준비() {
 		clock = Clock.fixed(LocalDateTime.of(2026, 11, 16, 10, 0).atZone(SEOUL).toInstant(), SEOUL);
-		enrollmentService = new EnrollmentService(courseSessionRepository, enrollmentRepository, userRepository, clock, notificationService);
+		enrollmentService = new EnrollmentService(courseSessionRepository, enrollmentRepository, userRepository, clock, notificationService, new WaitlistPromoter(enrollmentRepository, notificationService));
 		course = Course.create("자바 기초", "입문", "개발");
 		employee = User.create("emp@test.local", "x", "임직원", Role.EMPLOYEE);
 	}
@@ -237,7 +240,7 @@ class EnrollmentServiceTest {
 	void 시작_시각과_같으면_E003이다() {
 		Clock atStart = Clock.fixed(startsAt.atZone(SEOUL).toInstant(), SEOUL);
 		EnrollmentService service = new EnrollmentService(
-				courseSessionRepository, enrollmentRepository, userRepository, atStart, notificationService);
+				courseSessionRepository, enrollmentRepository, userRepository, atStart, notificationService, new WaitlistPromoter(enrollmentRepository, notificationService));
 		givenLockedSession(session(2));
 
 		assertThatThrownBy(() -> service.enroll(SESSION_ID, EMPLOYEE_ID))
@@ -250,7 +253,7 @@ class EnrollmentServiceTest {
 	void 시작_시각이_지났으면_E003이다() {
 		Clock afterStart = Clock.fixed(startsAt.plusMinutes(1).atZone(SEOUL).toInstant(), SEOUL);
 		EnrollmentService service = new EnrollmentService(
-				courseSessionRepository, enrollmentRepository, userRepository, afterStart, notificationService);
+				courseSessionRepository, enrollmentRepository, userRepository, afterStart, notificationService, new WaitlistPromoter(enrollmentRepository, notificationService));
 		givenLockedSession(session(2));
 
 		assertThatThrownBy(() -> service.enroll(SESSION_ID, EMPLOYEE_ID))
@@ -327,9 +330,9 @@ class EnrollmentServiceTest {
 		given(enrollmentRepository.findBySessionIdAndEmployeeId(SESSION_ID, EMPLOYEE_ID)).willReturn(Optional.of(mine));
 	}
 
-	private void givenNextWaiting(Optional<Enrollment> next) {
-		given(enrollmentRepository.findFirstBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
-				SESSION_ID, EnrollmentStatus.WAITING)).willReturn(next);
+	private void givenWaiting(List<Enrollment> waiting) {
+		given(enrollmentRepository.findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
+				eq(SESSION_ID), eq(EnrollmentStatus.WAITING), any(Limit.class))).willReturn(waiting);
 	}
 
 	private void assertCancelError(EnrollmentService service, ErrorCode expected) {
@@ -348,7 +351,7 @@ class EnrollmentServiceTest {
 		Instant nextAppliedAt = next.getAppliedAt();
 		givenLockedSession(session);
 		givenMine(mine);
-		givenNextWaiting(Optional.of(next));
+		givenWaiting(List.of(next));
 		givenSaveReturnsArgument();
 
 		EnrollmentResponse result = enrollmentService.cancel(SESSION_ID, EMPLOYEE_ID);
@@ -369,7 +372,7 @@ class EnrollmentServiceTest {
 		Enrollment mine = cancelTarget(session, EnrollmentStatus.CONFIRMED, 77L);
 		givenLockedSession(session);
 		givenMine(mine);
-		givenNextWaiting(Optional.empty());
+		givenWaiting(List.of());
 		givenSaveReturnsArgument();
 
 		EnrollmentResponse result = enrollmentService.cancel(SESSION_ID, EMPLOYEE_ID);
@@ -391,8 +394,70 @@ class EnrollmentServiceTest {
 
 		assertThat(result.status()).isEqualTo(EnrollmentStatus.CANCELLED);
 		assertThat(session.getConfirmedCount()).isEqualTo(1);
-		verify(enrollmentRepository, never())
-				.findFirstBySessionIdAndStatusOrderByAppliedAtAscIdAsc(any(), any());
+		verify(enrollmentRepository, never()).findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(any(), any(),
+				any(Limit.class));
+	}
+
+	@Test
+	void X5_확정_취소에서_1순위가_비활성이면_취소하고_다음_활성_대기자를_승급한다() {
+		CourseSession session = session(1);
+		session.reserveSeat();
+		User inactiveUser = User.create("inactive@test.local", "x", "비활성", Role.EMPLOYEE);
+		inactiveUser.deactivate();
+		User activeUser = User.create("active@test.local", "x", "활성", Role.EMPLOYEE);
+		Enrollment mine = cancelTarget(session, EnrollmentStatus.CONFIRMED, 77L);
+		Enrollment x = Enrollment.create(inactiveUser, session, EnrollmentStatus.WAITING);
+		ReflectionTestUtils.setField(x, "id", 78L);
+		Enrollment a = Enrollment.create(activeUser, session, EnrollmentStatus.WAITING);
+		ReflectionTestUtils.setField(a, "id", 79L);
+		givenLockedSession(session);
+		givenMine(mine);
+		given(enrollmentRepository.findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
+				eq(SESSION_ID), eq(EnrollmentStatus.WAITING), any(Limit.class)))
+				.willReturn(List.of(x), List.of(a));
+		givenSaveReturnsArgument();
+
+		EnrollmentResponse result = enrollmentService.cancel(SESSION_ID, EMPLOYEE_ID);
+
+		assertThat(result.status()).isEqualTo(EnrollmentStatus.CANCELLED);
+		assertThat(x.getStatus()).isEqualTo(EnrollmentStatus.CANCELLED);
+		assertThat(a.getStatus()).isEqualTo(EnrollmentStatus.CONFIRMED);
+		assertThat(session.getConfirmedCount()).isEqualTo(1);
+		verify(notificationService, times(1)).record(activeUser, session, NotificationType.WAITLIST_PROMOTED);
+		verify(notificationService, never()).record(eq(inactiveUser), any(), any());
+		verify(notificationService, times(1)).record(any(), any(), any());
+	}
+
+	@Test
+	void X6_기존_어긋난_회차에서_확정_취소하면_빈자리_전체를_대기자로_채운다() {
+		CourseSession session = session(3);
+		session.reserveSeat();
+		session.reserveSeat();
+		User userA = User.create("a@test.local", "x", "에이", Role.EMPLOYEE);
+		User userB = User.create("b@test.local", "x", "비", Role.EMPLOYEE);
+		Enrollment mine = cancelTarget(session, EnrollmentStatus.CONFIRMED, 77L);
+		Enrollment a = Enrollment.create(userA, session, EnrollmentStatus.WAITING);
+		ReflectionTestUtils.setField(a, "id", 78L);
+		Enrollment b = Enrollment.create(userB, session, EnrollmentStatus.WAITING);
+		ReflectionTestUtils.setField(b, "id", 79L);
+		givenLockedSession(session);
+		givenMine(mine);
+		given(enrollmentRepository.findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(
+				eq(SESSION_ID), eq(EnrollmentStatus.WAITING), eq(Limit.of(2))))
+				.willReturn(List.of(a, b));
+		givenSaveReturnsArgument();
+
+		EnrollmentResponse result = enrollmentService.cancel(SESSION_ID, EMPLOYEE_ID);
+
+		assertThat(result.status()).isEqualTo(EnrollmentStatus.CANCELLED);
+		assertThat(a.getStatus()).isEqualTo(EnrollmentStatus.CONFIRMED);
+		assertThat(b.getStatus()).isEqualTo(EnrollmentStatus.CONFIRMED);
+		assertThat(session.getConfirmedCount()).isEqualTo(3);
+		verify(enrollmentRepository, times(1)).findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(any(), any(),
+				any(Limit.class));
+		verify(notificationService, times(1)).record(userA, session, NotificationType.WAITLIST_PROMOTED);
+		verify(notificationService, times(1)).record(userB, session, NotificationType.WAITLIST_PROMOTED);
+		verify(notificationService, times(2)).record(any(), any(), any());
 	}
 
 	@Test
@@ -414,7 +479,7 @@ class EnrollmentServiceTest {
 	void X4c_시작_시각이_지났으면_E006이고_확정_인원은_그대로다() {
 		Clock atStart = Clock.fixed(startsAt.atZone(SEOUL).toInstant(), SEOUL);
 		EnrollmentService service = new EnrollmentService(
-				courseSessionRepository, enrollmentRepository, userRepository, atStart, notificationService);
+				courseSessionRepository, enrollmentRepository, userRepository, atStart, notificationService, new WaitlistPromoter(enrollmentRepository, notificationService));
 		CourseSession session = session(1);
 		session.reserveSeat();
 		givenLockedSession(session);
@@ -443,8 +508,8 @@ class EnrollmentServiceTest {
 
 		assertCancelError(enrollmentService, ErrorCode.CANCEL_NOT_ALLOWED);
 		assertThat(session.getConfirmedCount()).isEqualTo(1);
-		verify(enrollmentRepository, never())
-				.findFirstBySessionIdAndStatusOrderByAppliedAtAscIdAsc(any(), any());
+		verify(enrollmentRepository, never()).findBySessionIdAndStatusOrderByAppliedAtAscIdAsc(any(), any(),
+				any(Limit.class));
 	}
 
 	private DataIntegrityViolationException integrityViolation(String constraintName) {
@@ -555,7 +620,7 @@ class EnrollmentServiceTest {
 		ReflectionTestUtils.setField(next, "id", 78L);
 		givenLockedSession(session);
 		givenMine(mine);
-		givenNextWaiting(Optional.of(next));
+		givenWaiting(List.of(next));
 		givenSaveReturnsArgument();
 
 		enrollmentService.cancel(SESSION_ID, EMPLOYEE_ID);
@@ -573,7 +638,7 @@ class EnrollmentServiceTest {
 		confirmedSession.reserveSeat();
 		givenLockedSession(confirmedSession);
 		givenMine(cancelTarget(confirmedSession, EnrollmentStatus.CONFIRMED, 77L));
-		givenNextWaiting(Optional.empty());
+		givenWaiting(List.of());
 		givenSaveReturnsArgument();
 		enrollmentService.cancel(SESSION_ID, EMPLOYEE_ID);
 		verifyNoInteractions(notificationService);
@@ -607,7 +672,7 @@ class EnrollmentServiceTest {
 		// E003 시작 후
 		Clock atStart = Clock.fixed(startsAt.atZone(SEOUL).toInstant(), SEOUL);
 		EnrollmentService late = new EnrollmentService(
-				courseSessionRepository, enrollmentRepository, userRepository, atStart, notificationService);
+				courseSessionRepository, enrollmentRepository, userRepository, atStart, notificationService, new WaitlistPromoter(enrollmentRepository, notificationService));
 		givenLockedSession(session(2));
 		assertThatThrownBy(() -> late.enroll(SESSION_ID, EMPLOYEE_ID)).isInstanceOf(BusinessException.class);
 
