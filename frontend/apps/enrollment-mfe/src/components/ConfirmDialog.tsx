@@ -10,7 +10,7 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-/** 종료처럼 되돌릴 수 없는 작업의 확인 대화상자. 렌더링하면 열린다. */
+/** 신청 취소처럼 되돌릴 수 없는 작업의 확인 대화상자. 요청 중에는 닫히지 않는다. 렌더링하면 열린다. */
 export function ConfirmDialog({ title, message, confirmLabel, pending, error, onConfirm, onCancel }: ConfirmDialogProps) {
   return (
     <Dialog open onClose={pending ? undefined : onCancel}>

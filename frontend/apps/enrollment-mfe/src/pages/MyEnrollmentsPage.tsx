@@ -24,6 +24,7 @@ export function MyEnrollmentsPage({ onAuthError }: { onAuthError: () => void }) 
   const { data, loading, error, reload } = useMyEnrollments(filter || undefined, onAuthError);
   const actions = useEnrollmentActions(onAuthError);
   const [cancelTarget, setCancelTarget] = useState<MyEnrollmentResponse>();
+  const busy = actions.pending || loading; // 요청 중이거나 재조회 중에는 같은 요청을 다시 보내지 않는다
   const now = new Date();
 
   async function confirmCancel() {
@@ -79,7 +80,7 @@ export function MyEnrollmentsPage({ onAuthError }: { onAuthError: () => void }) 
                 <TableCell>{formatInstant(e.appliedAt)}</TableCell>
                 <TableCell>
                   {canCancel(e.status, e.sessionStartsAt, true, now) && (
-                    <Button size="small" color="error" disabled={actions.pending} onClick={() => setCancelTarget(e)}>취소</Button>
+                    <Button size="small" color="error" disabled={busy} onClick={() => setCancelTarget(e)}>취소</Button>
                   )}
                 </TableCell>
               </TableRow>
@@ -92,7 +93,7 @@ export function MyEnrollmentsPage({ onAuthError }: { onAuthError: () => void }) 
           title="신청 취소"
           message={cancelMessage(cancelTarget.status === 'WAITING')}
           confirmLabel="신청 취소"
-          pending={actions.pending}
+          pending={busy}
           onConfirm={confirmCancel}
           onCancel={() => setCancelTarget(undefined)}
         />

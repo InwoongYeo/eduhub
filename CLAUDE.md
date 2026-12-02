@@ -21,7 +21,7 @@ EduHub: 사내 교육과정 조회·수강 신청 시스템 (정원 초과 시 �
 - dev 프로필: 루트에서 `docker compose up -d` 후 `./gradlew bootRun --args='--spring.profiles.active=dev'`
 - 테스트: `./gradlew test` (자세한 명령은 `backend/CLAUDE.md`)
 - Swagger UI: `http://localhost:8080/swagger-ui.html` (`local`에서만, D-07)
-- 프론트(`frontend/`에서, Node 필요): `npm install` → `npm run generate:api` → `npm test` / `npm run dev`(course-mfe, 포트 3001) / `npm run dev:enrollment`(enrollment-mfe, 포트 3002). `/api`는 8080으로 프록시하고, Windows가 8080을 예약했으면 백엔드를 `--args='--server.port=9080'`로 띄우고 `EDUHUB_API_TARGET=http://localhost:9080`으로 프록시 대상을 바꾼다. local 초기 계정은 관리자 1명·임직원 2명(D-47)
+- 프론트(`frontend/`에서, Node 필요): `npm install` → `npm run generate:api` → `npm test` / `npm run dev`(course-mfe, 포트 3001) / `npm run dev:enrollment`(enrollment-mfe, 포트 3002). `/api`는 8080으로 프록시하고, Windows가 8080을 예약했으면 백엔드를 `--args='--server.port=9080'`로 띄우고 셸 환경 변수로 프록시 대상을 바꾼다(PowerShell: `$env:EDUHUB_API_TARGET='http://localhost:9080'; npm run dev:enrollment`, `.env`에 적어도 읽지 않음). local 초기 계정은 관리자 1명·임직원 2명(D-47)
 - Windows PowerShell 5.1에서는 `&&` 대신 `;`, `./gradlew` 대신 `.\gradlew.bat`
 
 ## 공통 규칙

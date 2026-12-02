@@ -134,3 +134,9 @@ test('조회 오류는 Alert로 보여 준다', () => {
   setup(undefined, {}, { error: '신청 내역을 불러오지 못했습니다.' });
   expect(screen.getByRole('alert')).toHaveTextContent('신청 내역을 불러오지 못했습니다.');
 });
+
+test('W1 reload 중(loading, 데이터 있음)에는 취소 버튼이 비활성이다', () => {
+  setup([item(1, 'CONFIRMED')], {}, { loading: true });
+  expect(screen.getByText('과정1')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '취소' })).toBeDisabled();
+});

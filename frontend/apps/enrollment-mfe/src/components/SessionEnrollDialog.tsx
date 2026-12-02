@@ -21,6 +21,7 @@ export function SessionEnrollDialog({ courseId, onAuthError, onClose }: SessionE
   const { course, mineBySession, loading, error: loadError, reload } = useCourseSessions(courseId, onAuthError);
   const actions = useEnrollmentActions(onAuthError);
   const [cancelTarget, setCancelTarget] = useState<SessionResponse>();
+  const busy = actions.pending || loading; // 요청 중이거나 재조회 중에는 같은 요청을 다시 보내지 않는다
   const now = new Date();
 
   async function enroll(session: SessionResponse) {
@@ -39,7 +40,7 @@ export function SessionEnrollDialog({ courseId, onAuthError, onClose }: SessionE
   const cancelWaiting = cancelTarget?.id !== undefined && mineBySession.get(cancelTarget.id)?.status === 'WAITING';
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="md">
+    <Dialog open onClose={actions.pending ? undefined : onClose} fullWidth maxWidth="md">
       <DialogTitle>{course?.title ?? '과정 정보'}</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
@@ -75,18 +76,18 @@ export function SessionEnrollDialog({ courseId, onAuthError, onClose }: SessionE
                         <TableCell>{view.chip && <Chip label={view.chip} size="small" />}</TableCell>
                         <TableCell>
                           {view.action === 'ENROLL' && (
-                            <Button size="small" variant="contained" disabled={actions.pending} onClick={() => enroll(s)}>신청</Button>
+                            <Button size="small" variant="contained" disabled={busy} onClick={() => enroll(s)}>신청</Button>
                           )}
                           {view.action === 'WAITLIST' && (
                             <Stack spacing={0.5} alignItems="flex-start">
-                              <Button size="small" variant="contained" disabled={actions.pending} onClick={() => enroll(s)}>대기 신청</Button>
+                              <Button size="small" variant="contained" disabled={busy} onClick={() => enroll(s)}>대기 신청</Button>
                               {view.rejoin && (
                                 <Typography variant="caption" color="text.secondary">이전 순번은 되돌리지 않습니다</Typography>
                               )}
                             </Stack>
                           )}
                           {view.action === 'CANCEL' && (
-                            <Button size="small" color="error" disabled={actions.pending} onClick={() => setCancelTarget(s)}>취소</Button>
+                            <Button size="small" color="error" disabled={busy} onClick={() => setCancelTarget(s)}>취소</Button>
                           )}
                           {view.note}
                         </TableCell>
@@ -100,14 +101,14 @@ export function SessionEnrollDialog({ courseId, onAuthError, onClose }: SessionE
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>닫기</Button>
+        <Button onClick={onClose} disabled={actions.pending}>닫기</Button>
       </DialogActions>
       {cancelTarget && (
         <ConfirmDialog
           title="신청 취소"
           message={cancelMessage(cancelWaiting)}
           confirmLabel="신청 취소"
-          pending={actions.pending}
+          pending={busy}
           onConfirm={confirmCancel}
           onCancel={() => setCancelTarget(undefined)}
         />

@@ -21,13 +21,14 @@ const reload = jest.fn();
 const enroll = jest.fn();
 const cancel = jest.fn();
 
-function setup(sessions: object[], mine: [number, object][] = [], actions: object = {}) {
+function setup(sessions: object[], mine: [number, object][] = [], actions: object = {}, load: object = {}) {
   mockSessions.mockReturnValue({
     course: { id: 1, title: '자바 기초', description: '설명입니다', sessions },
     mineBySession: new Map(mine),
     loading: false,
     error: undefined,
     reload,
+    ...load,
   });
   mockActions.mockReturnValue({ enroll, cancel, pending: false, error: undefined, result: undefined, clear: jest.fn(), ...actions });
   return render(<SessionEnrollDialog courseId={1} onAuthError={jest.fn()} onClose={jest.fn()} />);
@@ -185,4 +186,30 @@ test('로딩 중에는 진행 표시를, 조회 오류는 Alert를 보여 준다
   mockSessions.mockReturnValue({ course: undefined, mineBySession: new Map(), loading: false, error: '불러오지 못했습니다', reload });
   render(<SessionEnrollDialog courseId={1} onAuthError={jest.fn()} onClose={jest.fn()} />);
   expect(screen.getByRole('alert')).toHaveTextContent('불러오지 못했습니다');
+});
+
+test('W1 reload 중(loading, 데이터 있음)에는 동작 버튼이 비활성이고 표는 유지된다', () => {
+  setup(
+    [session(1), session(2, { remainingSeats: 0 }), session(3)],
+    [[3, { status: 'CONFIRMED' }]],
+    {},
+    { loading: true },
+  );
+  expect(screen.getByText('설명입니다')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '신청' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '대기 신청' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '취소' })).toBeDisabled();
+});
+
+test('S4 요청 중에는 닫기 버튼이 비활성이고 Esc로도 닫히지 않는다', () => {
+  const onClose = jest.fn();
+  mockSessions.mockReturnValue({
+    course: { id: 1, title: '자바 기초', description: '설명입니다', sessions: [session(1)] },
+    mineBySession: new Map(), loading: false, error: undefined, reload,
+  });
+  mockActions.mockReturnValue({ enroll, cancel, pending: true, error: undefined, result: undefined, clear: jest.fn() });
+  render(<SessionEnrollDialog courseId={1} onAuthError={jest.fn()} onClose={onClose} />);
+  expect(screen.getByRole('button', { name: '닫기' })).toBeDisabled();
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  expect(onClose).not.toHaveBeenCalled();
 });
