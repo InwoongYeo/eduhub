@@ -4,6 +4,15 @@ import { useCourseMutations } from '../hooks/useCourseMutations';
 import { CourseDetailDialog } from './CourseDetailDialog';
 
 jest.mock('../hooks/useCourseMutations');
+jest.mock('./RosterDialog', () => ({
+  RosterDialog: ({ sessionId, onClose, onAuthError }: { sessionId: number; onClose: () => void; onAuthError: () => void }) => (
+    <div role="dialog" aria-label="명단 대화상자">
+      <span>명단 회차 {sessionId}</span>
+      <button onClick={onAuthError}>인증오류</button>
+      <button onClick={onClose}>명단 닫기</button>
+    </div>
+  ),
+}));
 const mockMutations = useCourseMutations as jest.Mock;
 
 const OPEN_SESSION = {
@@ -89,4 +98,24 @@ test('회차 작업이 401이면 onUnauthorized를 호출한다', () => {
   renderDialog();
 
   expect(onUnauthorized).toHaveBeenCalled();
+});
+
+test('[명단]은 종료된 회차·종료된 과정에서도 활성이고, 누르면 그 회차의 명단 대화상자가 열린다', () => {
+  const { unmount } = renderDialog('OPEN');
+  const rows = screen.getAllByRole('row');
+  expect(within(rows[2]).getByRole('button', { name: '명단' })).toBeEnabled();
+  expect(within(rows[2]).getAllByRole('button').map((b) => b.textContent)).toEqual(['명단', '수정', '종료']);
+
+  fireEvent.click(within(rows[2]).getByRole('button', { name: '명단' }));
+  expect(screen.getByText('명단 회차 11')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: '인증오류' }));
+  expect(onUnauthorized).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole('button', { name: '명단 닫기' }));
+  expect(screen.queryByText('명단 회차 11')).not.toBeInTheDocument();
+  unmount();
+
+  renderDialog('CLOSED');
+  expect(within(screen.getAllByRole('row')[1]).getByRole('button', { name: '명단' })).toBeEnabled();
 });

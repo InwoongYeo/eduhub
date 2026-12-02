@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CourseRequest, SessionRequest } from '@eduhub/api-client';
 import { adminCourseApi } from '../api/courseApi';
-import { isUnauthorized, messageOf } from '../api/apiError';
+import { isAuthError, messageOf } from '../api/apiError';
 import { clearToken } from '../auth/adminSession';
 
 /**
@@ -21,7 +21,7 @@ export function useCourseMutations() {
       await action();
       return true;
     } catch (e) {
-      if (isUnauthorized(e)) {
+      if (isAuthError(e)) {
         clearToken();
         setUnauthorized(true);
       }

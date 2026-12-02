@@ -8,8 +8,11 @@ export function statusOf(e: unknown): number | undefined {
   return (e as ErrorLike | undefined)?.response?.status;
 }
 
-export function isUnauthorized(e: unknown): boolean {
-  return statusOf(e) === 401;
+// D-48: 403(관리자 아님)도 401처럼 로그인 화면으로 보낸다.
+// 백엔드의 403은 보안 계층의 G003뿐이라는 가정이다. 업무 규칙에 403을 쓰는 API가 생기면 오류 코드로 구분한다.
+export function isAuthError(e: unknown): boolean {
+  const status = statusOf(e);
+  return status === 401 || status === 403;
 }
 
 export function messageOf(e: unknown, fallback: string): string {
