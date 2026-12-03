@@ -1,10 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 import type { CompletionResponse } from '@eduhub/api-client';
 import { adminEnrollmentApi } from '../api/courseApi';
-import { isAuthError, messageOf } from '../api/apiError';
-import { clearToken } from '../auth/adminSession';
+import { isAuthError, messageOf } from '@eduhub/common';
 
-/** 수료 처리 훅 (D-44). 인증 오류(401·403)면 토큰을 지우고 onAuthError()를 부른다. */
+/** 수료 처리 훅 (D-44). 인증 오류(401·403)면 onAuthError()를 부른다. */
 export function useCompletion(onAuthError: () => void) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -31,7 +30,6 @@ export function useCompletion(onAuthError: () => void) {
         // 콜백이 던져도 상태가 남도록 setError를 먼저 한다
         setError(messageOf(e, '수료 처리하지 못했습니다.'));
         if (isAuthError(e)) {
-          clearToken();
           onAuthErrorRef.current();
         }
         return null;

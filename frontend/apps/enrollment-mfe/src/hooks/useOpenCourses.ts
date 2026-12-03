@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PageResponseCourseSummaryResponse } from '@eduhub/api-client';
 import { courseApi } from '../api/enrollmentApi';
-import { messageOf } from '../api/apiError';
+import { messageOf } from '@eduhub/common';
 
 export interface UseOpenCoursesParams {
   keyword?: string;

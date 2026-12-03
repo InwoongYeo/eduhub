@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MyEnrollmentResponse, MyEnrollmentsStatusEnum } from '@eduhub/api-client';
 import { enrollmentApi } from '../api/enrollmentApi';
-import { isAuthError, messageOf } from '../api/apiError';
+import { isAuthError, messageOf } from '@eduhub/common';
 
 /** 내 신청 내역 훅 (FR-07). status가 없으면 전체. */
 export function useMyEnrollments(status: MyEnrollmentsStatusEnum | undefined, onAuthError: () => void) {

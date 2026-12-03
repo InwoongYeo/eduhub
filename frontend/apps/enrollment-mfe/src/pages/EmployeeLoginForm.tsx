@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
 import { useEmployeeLogin } from '../hooks/useEmployeeLogin';
 
-/** 임직원 로그인 폼. 성공하면 onLoggedIn을 호출한다 (토큰은 useEmployeeLogin이 저장한다). */
+/** 임직원 로그인 폼. 성공하면 onLoggedIn을 호출한다 (세션은 useEmployeeLogin이 만든다). */
 export function EmployeeLoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
   const { login, pending, error } = useEmployeeLogin();
   const [email, setEmail] = useState('');

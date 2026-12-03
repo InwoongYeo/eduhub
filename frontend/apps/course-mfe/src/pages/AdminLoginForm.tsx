@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
 import { useAdminLogin } from '../hooks/useAdminLogin';
 
-/** 관리자 로그인 폼. 성공하면 onLoggedIn을 호출한다 (토큰은 useAdminLogin이 저장한다). */
+/** 관리자 로그인 폼. 성공하면 onLoggedIn을 호출한다 (세션은 useAdminLogin이 만든다). */
 export function AdminLoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
   const { login, pending, error } = useAdminLogin();
   const [email, setEmail] = useState('');

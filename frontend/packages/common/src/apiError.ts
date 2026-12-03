@@ -8,7 +8,9 @@ export function statusOf(e: unknown): number | undefined {
   return (e as ErrorLike | undefined)?.response?.status;
 }
 
-/** 인증·권한 오류(401 토큰 없음·만료, 403 임직원 아님). 화면은 토큰을 지우고 로그인으로 보낸다 */
+// D-48: 403도 401처럼 로그인 화면으로 보낸다.
+// 백엔드의 403은 G003(권한 부족)·A002(CSRF 실패, D-49) 두 가지로 가정하며, 둘 다 다시 로그인으로 복구된다.
+// 업무 규칙에 403을 쓰는 API가 생기면 오류 코드로 구분한다.
 export function isAuthError(e: unknown): boolean {
   const status = statusOf(e);
   return status === 401 || status === 403;

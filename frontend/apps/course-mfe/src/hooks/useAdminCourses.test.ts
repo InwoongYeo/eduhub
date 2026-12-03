@@ -1,6 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { adminCourseApi } from '../api/courseApi';
-import { getToken, saveToken } from '../auth/adminSession';
 import { useAdminCourses } from './useAdminCourses';
 
 jest.mock('../api/courseApi', () => ({ adminCourseApi: { getCourses: jest.fn() } }));
@@ -18,7 +17,6 @@ const pageOf = (titles: string[]) => ({
 
 beforeEach(() => {
   getCourses.mockReset();
-  sessionStorage.clear();
 });
 
 test('keyword·status·page를 생성된 인자 순서(keyword, category, status, page, size)로 전달한다', async () => {
@@ -64,12 +62,10 @@ test('실패하면 서버 메시지를 error로 돌려준다', async () => {
   expect(result.current.data).toBeUndefined();
 });
 
-test('401이면 토큰을 지우고 unauthorized', async () => {
-  saveToken('expired');
+test('401이면 unauthorized', async () => {
   getCourses.mockRejectedValue({ response: { status: 401, data: { message: '만료' } } });
 
   const { result } = renderHook(() => useAdminCourses({ page: 0, size: 10 }));
 
   await waitFor(() => expect(result.current.unauthorized).toBe(true));
-  expect(getToken()).toBeNull();
 });

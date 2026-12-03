@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { EnrollmentResponse } from '@eduhub/api-client';
 import { enrollmentApi } from '../api/enrollmentApi';
-import { isAuthError, messageOf } from '../api/apiError';
+import { isAuthError, messageOf } from '@eduhub/common';
 
 export type ActionResult =
   | { kind: 'CONFIRMED' }

@@ -1,6 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
 import { adminCourseApi } from '../api/courseApi';
-import { getToken, saveToken } from '../auth/adminSession';
 import { useCourseMutations } from './useCourseMutations';
 
 jest.mock('../api/courseApi', () => ({
@@ -17,7 +16,6 @@ const api = adminCourseApi as unknown as Record<string, jest.Mock>;
 
 beforeEach(() => {
   Object.values(api).forEach((m) => m.mockReset());
-  sessionStorage.clear();
 });
 
 test('성공하면 true를 돌려주고 인자를 그대로 전달한다', async () => {
@@ -54,15 +52,12 @@ test('409이면 false와 서버 메시지', async () => {
   expect(result.current.unauthorized).toBe(false);
 });
 
-test('401이면 토큰을 지우고 unauthorized', async () => {
-  saveToken('expired');
+test('401이면 unauthorized', async () => {
   api.updateCourse.mockRejectedValue({ response: { status: 401, data: { message: '인증 필요' } } });
   const { result } = renderHook(() => useCourseMutations());
 
   await act(async () => {
     await result.current.updateCourse(1, { title: 'a', category: '개발' });
   });
-
-  expect(getToken()).toBeNull();
   expect(result.current.unauthorized).toBe(true);
 });

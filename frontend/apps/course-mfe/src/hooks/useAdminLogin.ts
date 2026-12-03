@@ -1,30 +1,32 @@
-import { useState } from 'react';
-import { authApi } from '../api/courseApi';
-import { messageOf } from '../api/apiError';
-import { roleOf, saveToken } from '../auth/adminSession';
+import { useRef, useState } from 'react';
+import { messageOf, useSession } from '@eduhub/common';
 
-/** 관리자 로그인 훅. ADMIN 역할일 때만 토큰을 저장한다 (D-38). */
+/** 관리자 로그인 훅. 로그인 뒤 역할이 ADMIN이 아니면 로그아웃하고 거부한다 (D-38, D-49). */
 export function useAdminLogin() {
+  const session = useSession();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
+  const inFlight = useRef(false); // 요청 중 재호출 무시
 
   /** 성공하면 true. 실패 사유는 error에 담긴다. */
   async function login(email: string, password: string): Promise<boolean> {
+    if (inFlight.current) return false;
+    inFlight.current = true;
     setPending(true);
     setError(undefined);
     try {
-      const response = await authApi.login({ email, password });
-      const token = response.data.accessToken;
-      if (!token || roleOf(token) !== 'ADMIN') {
+      const user = await session.login(email, password);
+      if (user.role !== 'ADMIN') {
+        await session.logout();
         setError('관리자만 사용할 수 있습니다');
         return false;
       }
-      saveToken(token);
       return true;
     } catch (e) {
       setError(messageOf(e, '로그인하지 못했습니다.'));
       return false;
     } finally {
+      inFlight.current = false;
       setPending(false);
     }
   }

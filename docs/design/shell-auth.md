@@ -1,6 +1,6 @@
 # 설계명세: shell·Module Federation 연결과 운영 인증 방식 (D-38 후속)
 
-- 상태: 승인 (2026-12-03, Q1~Q10 모두 제안대로). 구현계획 `docs/plans/shell-auth.md`. ① 백엔드 완료(D-49), ② 프론트 진행 전
+- 상태: 승인 (2026-12-03, Q1~Q10 모두 제안대로). 구현계획 `docs/plans/shell-auth.md`. ① 백엔드 완료(D-49, CSRF 핫픽스 포함), ② 프론트 구현·문서·브라우저 확인(T10)·최종 검토 완료(D-50)
 - 관련: 기술 스택(Module Federation), NFR-03(보안), NFR-04(API 계약), NFR-06(운영성), NFR-07(화면은 MFE로 분리), D-06, D-22, D-25, D-38, D-47, D-48
 
 ## 1. 현재 상태
@@ -90,7 +90,7 @@ https://eduhub.example/mfe/enrollment/ → enrollment-mfe 빌드 결과
 https://eduhub.example/api/        → 백엔드 (리버스 프록시)
 ```
 
-- 각 원격 앱의 Vite `base`를 `/mfe/course/`, `/mfe/enrollment/`로 둔다(빌드 때만). shell의 원격 주소는 빌드 시 환경 변수(`EDUHUB_COURSE_REMOTE`, `EDUHUB_ENROLLMENT_REMOTE`, 없으면 개발 주소)로 정한다 → `.env.example`에 추가
+- 각 원격 앱의 Vite `base`를 `/mfe/course/`, `/mfe/enrollment/`로 둔다(빌드 때만, 셸 환경 변수 `EDUHUB_COURSE_BASE`·`EDUHUB_ENROLLMENT_BASE` — 최종 검토 W1로 앱별 이름. shell은 `/` 고정). shell의 원격 주소는 빌드 시 환경 변수(`EDUHUB_COURSE_REMOTE`, `EDUHUB_ENROLLMENT_REMOTE`, 없으면 개발 주소)로 정한다 → `.env.example`에 추가
 - 이번에는 이 구조를 결정 사항과 문서로만 정하고, 리버스 프록시 설정 파일·이미지는 만들지 않는다(NFR-06 런북 작업 때)
 - 개발: shell(3000)이 `/api`를 백엔드로 프록시하고(`EDUHUB_API_TARGET`, D-47과 같음), 원격 모듈은 3001·3002 개발 서버에서 직접 불러온다. API 호출은 원격 코드라도 **shell 페이지에서** 실행되므로 shell 출처(3000)의 `/api`로 가고 쿠키도 3000에 붙는다
 
@@ -103,12 +103,12 @@ https://eduhub.example/api/        → 백엔드 (리버스 프록시)
 | 원격 | 노출 이름 | 내용 | props |
 |---|---|---|---|
 | course-mfe | `./CourseCatalog` | 과정 조회(현재 `CourseListPage`) | 없음 |
-| course-mfe | `./CourseAdmin` | 과정 관리(현재 `AdminCoursePage`, 상세·명단 포함) | `onAuthError` |
+| course-mfe | `./CourseAdmin` | 과정 관리(현재 `AdminCoursePage`, 상세·명단 포함) | `onUnauthorized`(기존 이름 유지, 뜻은 `onAuthError`와 같음 — T6 검토) |
 | enrollment-mfe | `./CourseSearch` | 과정 찾기·신청(현재 `CourseSearchPage`) | `onAuthError` |
 | enrollment-mfe | `./MyEnrollments` | 내 신청 내역(현재 `MyEnrollmentsPage`) | `onAuthError` |
 
 - 원격 모듈은 로그인 폼을 그리지 않는다. 로그인·로그아웃·역할 판단은 shell 몫이고, 원격은 401·403을 받으면 `onAuthError()`만 부른다(지금 구조와 같음)
-- 원격 하나를 못 불러오면(서버 꺼짐 등) shell은 그 화면 자리에 "화면을 불러오지 못했습니다. [다시 시도]"를 보이고 나머지 메뉴는 쓸 수 있다(오류 경계 + `React.lazy`)
+- 원격 하나를 못 불러오면(서버 꺼짐 등) shell은 그 화면 자리에 "화면을 불러오지 못했습니다. [다시 시도]"를 보이고 나머지 메뉴는 쓸 수 있다(오류 경계 + `React.lazy`). 플러그인 기본값(`shareStrategy: 'version-first'`)은 시작 때 모든 원격의 `remoteEntry.js`를 받으므로, shell은 `'loaded-first'`로 그 경로를 열 때만 받게 한다(T8, 원격 하나·둘 다 끈 상태로 브라우저 확인)
 
 ## 6. shell 앱 (Q4·Q7)
 
@@ -127,7 +127,7 @@ https://eduhub.example/api/        → 백엔드 (리버스 프록시)
 | 그 밖 | "페이지를 찾을 수 없습니다" | - |
 
 - 역할에 맞지 않는 경로: 비로그인이면 `/login?next=…`(`next`는 앱 내부 경로만 허용, 열린 리다이렉트 방지), 로그인했는데 역할이 다르면 "이 화면을 볼 권한이 없습니다" 안내
-- 상단 바: 메뉴(역할에 맞는 것만), 로그인 사용자 이름, [로그아웃]. 로그아웃은 `POST /auth/logout` 뒤 `/courses`로
+- 상단 바: 메뉴(역할에 맞는 것만), 로그인 사용자 이름, [로그아웃]. 로그아웃은 `/courses`로 먼저 이동한 뒤 `POST /auth/logout`(보호 경로에서 로그아웃할 때 `/login?next=`로 튀지 않게, 실패해도 화면은 비로그인 — T8 검토)
 - 원격의 `onAuthError`: shell이 세션 상태를 비로그인으로 바꾸고 `/login?next=현재경로`로 보낸다
 - 한 브라우저에는 한 사용자만 로그인한다(쿠키 하나). 관리자로 로그인하면 임직원 세션은 끝난다 — 지금의 "앱마다 따로 로그인"과 다른 점
 
@@ -149,12 +149,13 @@ https://eduhub.example/api/        → 백엔드 (리버스 프록시)
 - 로그인 폼(`AdminLoginForm`, `EmployeeLoginForm`)은 단독 실행용으로 남기되 `useSession().login`을 쓰고, 역할 검사(ADMIN·EMPLOYEE만)는 응답의 `role`로 한다(JWT 해석 없음)
 - 단독 실행(`npm run dev`, `dev:enrollment`)의 `main.tsx`는 `SessionProvider`로 감싼 기존 `App`을 그대로 띄운다. MF 노출 모듈은 `App` 대신 페이지 컴포넌트다
 - 페이지 컴포넌트·훅·도메인 함수는 바꾸지 않는다(`onAuthError` 계약 유지). 바뀌는 것은 인증 연결부뿐
-- 단독 실행 두 앱을 동시에 띄우면 출처(포트)가 달라 쿠키도 따로다 — 지금처럼 앱마다 로그인
+- 쿠키는 포트로 나뉘지 않는다(T7 검토 정정): 한 브라우저에서 `localhost:3000·3001·3002`는 `EDUHUB_AT`·`XSRF-TOKEN`을 함께 쓴다. 그래서 단독 실행 앱끼리도 세션을 공유한다 — 3001에서 관리자로 로그인한 뒤 3002를 열면 `/auth/me`가 ADMIN이라 임직원 로그인 폼이 보이고, 3002에서 임직원으로 로그인하면 3001의 관리자 쿠키가 덮어써져 3001은 다음 요청에서 로그인 화면으로 돌아간다. 역할 불일치 거부 흐름의 `logout`도 다른 앱의 쿠키를 지운다. 정상 동작이며, 두 역할을 동시에 보려면 다른 브라우저(또는 시크릿 창)를 쓴다
+- 알려진 한계(T7 검토): 역할 불일치 로그인 직후의 `logout` 호출이 서버 오류로 실패하면(공용 `logoutSession`이 오류를 삼킴) 화면은 거부 메시지지만 다른 역할의 쿠키가 남아, 새로 고침 때 그 역할로 복원될 수 있다. 확률이 낮아 그대로 둔다
 
 ## 9. 정합성·동시성
 
 - 수량 변경 없음. 락·유일 제약 변경 없음
-- 세션 상태 경쟁: `onAuthError`가 여러 원격에서 동시에 와도 `markExpired`는 멱등(이미 비로그인이면 아무것도 안 함)
+- 세션 상태 경쟁: `onAuthError`가 여러 원격에서 동시에 와도 `markExpired`는 여러 번 불러도 결과가 같다(매번 비로그인으로 두고 진행 중인 응답을 무효화)
 - 로그인 중 두 번 누르기: 로그인 폼은 요청 중 버튼 비활성(기존과 같음)
 
 ## 10. 테스트
