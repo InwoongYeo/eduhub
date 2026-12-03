@@ -36,6 +36,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -91,6 +92,11 @@ public class SecurityConfig {
 				.csrf(csrf -> csrf
 						.csrfTokenRepository(csrfTokenRepository(cookieProperties))
 						.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+						// 인증 시 CSRF 토큰 교체를 끈다. 무상태라 SessionManagementFilter가 인증된 요청마다
+						// 세션 전략을 호출하고, 기본 CsrfAuthenticationStrategy가 XSRF 쿠키를 지운다.
+						// 로그인(/auth/session)은 공개 경로라 익명 → 원래 이 전략이 돌지 않았고,
+						// 매 요청 교체는 SPA의 이중 제출(쿠키 값을 헤더로)을 깨뜨린다.
+						.sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
 						// 리소스 서버 설정이 "토큰이 읽히는 요청은 CSRF 제외"를 자동 등록하는데, 쿠키도 토큰으로
 						// 읽히므로 쿠키 요청이 통째로 제외된다. 필터 생성 직후 매처를 우리 것으로 덮어쓴다.
 						// Spring Security를 올릴 때 CsrfProtectionTest의 A002 시나리오가 이 덮어쓰기의 회귀를 잡는다.
