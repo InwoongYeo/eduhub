@@ -61,7 +61,20 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run generate:api
+      # openapi-generator jar는 Maven Central에서 받는다. 러너 IP가 공유라 429(요청 한도)가 날 수 있어
+      # node_modules 밖(storageDir, api-client/openapitools.json)에 두고 버전 설정 파일 기준으로 캐시한다 (D-53)
+      - uses: actions/cache@v6
+        with:
+          path: ~/.openapi-generator-cli
+          key: openapi-generator-${{ hashFiles('frontend/packages/api-client/openapitools.json') }}
+      # 캐시가 없을 때 받기가 일시적으로 실패하면 30초·60초 뒤 다시 시도한다
+      - name: npm run generate:api (최대 3회)
+        run: |
+          for i in 1 2 3; do
+            npm run generate:api && exit 0
+            [ "$i" -lt 3 ] && echo "generate:api 실패 ($i/3), $((i * 30))초 뒤 다시 시도" && sleep $((i * 30))
+          done
+          exit 1
       - run: npm run lint
       - run: npm test -- --ci
       - run: npm run build
