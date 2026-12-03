@@ -9,7 +9,6 @@ export interface MenuItem {
 export function safeNext(next: string | null | undefined): string | null {
   if (!next || !next.startsWith('/')) return null;
   // 역슬래시와 제어 문자(탭·개행 등)는 브라우저가 슬래시로 바꾸거나 지우므로 //evil.com 우회가 된다
-  // eslint-disable-next-line no-control-regex -- 제어 문자를 거르는 것이 목적이다
   if (next.startsWith('//') || next.includes('\\') || /[\u0000-\u001f\u007f]/.test(next)) return null;
   // 로그인 화면으로 다시 보내면 루프가 되므로 버린다
   if (/^\/login(?:[/?#]|$)/.test(next)) return null;

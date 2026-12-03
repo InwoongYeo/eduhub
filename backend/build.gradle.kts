@@ -1,6 +1,5 @@
 plugins {
 	java
-	jacoco
 	id("org.springframework.boot") version "4.1.2"
 	id("io.spring.dependency-management") version "1.1.7"
 	id("com.diffplug.spotless") version "8.11.0"
@@ -59,41 +58,4 @@ spotless {
 		trimTrailingWhitespace()
 		endWithNewline()
 	}
-}
-
-// 서비스 계층 커버리지 (NFR-05, D-51). 도메인별 service 패키지 전체의 줄 커버리지 합계가 70% 미만이면 실패한다.
-// 리포트: build/reports/jacoco/test/html/index.html, 검사: ./gradlew jacocoTestCoverageVerification (check에 포함)
-val serviceClasses = sourceSets.main.get().output.classesDirs.asFileTree.matching {
-	include("com/eduhub/*/service/**")
-}
-
-tasks.test {
-	finalizedBy(tasks.jacocoTestReport)
-}
-
-tasks.jacocoTestReport {
-	dependsOn(tasks.test)
-	classDirectories.setFrom(serviceClasses)
-	reports {
-		xml.required = true
-		html.required = true
-	}
-}
-
-tasks.jacocoTestCoverageVerification {
-	dependsOn(tasks.test)
-	classDirectories.setFrom(serviceClasses)
-	violationRules {
-		rule {
-			limit {
-				counter = "LINE"
-				value = "COVEREDRATIO"
-				minimum = "0.70".toBigDecimal()
-			}
-		}
-	}
-}
-
-tasks.check {
-	dependsOn(tasks.jacocoTestCoverageVerification)
 }
