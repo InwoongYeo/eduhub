@@ -1,0 +1,67 @@
+# .github/workflows/ci.yml — PR과 main push마다 백엔드·프론트를 검증한다 (NFR-05, D-51)
+# 로컬에서 같은 검사: backend/ ./gradlew spotlessCheck test jacocoTestCoverageVerification
+#                    frontend/ npm ci && npm run generate:api && npm run lint && npm test -- --ci && npm run build
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# 같은 브랜치(PR)에 새 커밋이 오면 진행 중인 실행을 취소한다
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6   # Gradle 배포판·의존성 캐시
+      # Testcontainers(MySQL) 동시성 테스트는 러너에 기본 설치된 Docker를 쓴다
+      - name: Format, test, service coverage >= 70%
+        run: ./gradlew spotlessCheck test jacocoTestCoverageVerification
+      - name: Upload test and coverage reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-reports
+          path: |
+            backend/build/reports/tests/test/
+            backend/build/reports/jacoco/test/html/
+          retention-days: 7
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      # 생성 클라이언트(api-client/src/generated)는 커밋하지 않으므로 openapi-generator(jar)를 돌릴 JDK가 필요하다
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'               # 현재 Active LTS, package.json engines 범위 안
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run generate:api
+      - run: npm run lint
+      - run: npm test -- --ci
+      - run: npm run build
