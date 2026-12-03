@@ -36,7 +36,8 @@ Spring Boot 4.1.2 · Java 21 · Gradle Kotlin DSL. 기본 패키지는 `com.eduh
 
 - `local`(기본): H2 메모리(MySQL 모드), 계정·`JWT_SECRET` 로컬 기본값 있음
 - `dev`: docker-compose MySQL, root 계정(D-13). 루트 `.env`를 직접 읽음 (`MYSQL_*`, `JWT_SECRET`)
-- `prod`: 비밀 값은 모두 환경 변수, Swagger 끔
+- 테스트: 별도 프로필 없이 `local`(H2) + 동시성 테스트는 Testcontainers MySQL. CI(D-51)가 테스트 환경이다
+- `staging`·`prod`: 접속 정보·비밀 값은 모두 환경 변수(기본값 없음), Swagger·api-docs 끔, 로그 INFO (D-54). 둘의 설정은 같게 유지한다. `application-prod.yml`은 훅이 Claude의 수정을 막으므로 사람이 고친다
 
 ## 도메인과 인증
 

@@ -1,0 +1,22 @@
+# 스테이징용: 운영과 같은 구성, 모든 비밀 값과 접속 정보는 환경 변수로만 주입하고 기본값을 두지 않는다 (NFR-03, NFR-06, D-54)
+# 실행: SPRING_PROFILES_ACTIVE=staging, 필요한 변수는 .env.example의 "staging·prod" 절
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: INFO
+    com.eduhub: INFO
+
+eduhub:
+  jwt:
+    secret: ${JWT_SECRET}
