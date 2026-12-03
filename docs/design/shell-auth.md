@@ -74,6 +74,7 @@ B를 제안한다. XSS가 생기면 쿠키 방식에서도 "그 페이지에서 
   - 토큰 발급: `/auth/session`·`/auth/me` 응답에서 CSRF 토큰을 읽어 `XSRF-TOKEN` 쿠키가 항상 내려가게 한다(Spring은 토큰을 지연 생성하므로)
   - `/auth/session`·`/auth/logout`은 CSRF 요구에서 뺀다(로그인 전이라 토큰이 없음. 로그아웃 CSRF는 피해가 "로그아웃됨"뿐). 기존 `/auth/login`도 뺀다(T3): 공개 경로라 쿠키로 인증되지 않으므로 새 공격 면이 없고, 남은 쿠키가 있어도 재로그인이 막히지 않게 한다
   - 구현 주의(T3): Spring Security 7의 리소스 서버 설정은 "토큰을 읽을 수 있는 요청"을 CSRF에서 자동 제외하는데, 우리 resolver는 쿠키도 읽으므로 쿠키 요청이 전부 빠진다. 그래서 `CsrfFilter`의 매처를 `ObjectPostProcessor`로 덮어쓴다. `CsrfProtectionTest`의 A002 시나리오가 버전 업 때 회귀를 잡는다. 덮어쓰므로 `csrf.ignoringRequestMatchers(...)`를 더해도 무시된다 — 제외 경로는 `SecurityConfig.CSRF_EXEMPT_PATHS`에만 넣는다
+  - 핫픽스: 무상태에서 `CsrfAuthenticationStrategy`가 인증된 요청마다 `XSRF-TOKEN` 쿠키를 지워 이후 쓰기가 403 A002가 됐다. `csrf.sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())`로 인증 시 토큰 교체를 끈다(`CsrfTokenPersistenceTest`)
   - 순서: `CsrfFilter`가 인증 필터보다 먼저 돈다. 그래서 무효·만료 쿠키로 CSRF 헤더 없이 쓰기 요청을 보내면 401 G002가 아니라 **403 A002**다(CSRF 헤더가 맞으면 401 G002). 프론트는 둘 다 다시 로그인으로 처리하므로 그대로 둔다
 - CSRF 실패는 403 **새 코드 `A002` "보안 토큰이 올바르지 않습니다. 다시 로그인해 주세요."** — 권한 부족(G003)과 구분해 원인을 알 수 있게 한다. 프론트는 지금처럼 403을 인증 오류로 보고 로그인 화면으로 보낸다(다시 로그인하면 새 토큰을 받으므로 복구 경로로 맞다). D-48의 "백엔드 403은 G003뿐" 가정은 "G003·A002뿐, 둘 다 다시 로그인으로 복구"로 고친다
 - CORS: 여전히 설정하지 않는다. 운영은 같은 출처(4장), 개발은 각 Vite 프록시(D-25 유지)
