@@ -1,0 +1,132 @@
+# .github/workflows/deploy-backend.yml — 백엔드 스테이징 배포 (NFR-06, D-55)
+# - main에 backend/** 변경이 병합되면 jar를 한 번 빌드하고, staging 환경 승인 후 스테이징 PC(자체 호스팅 러너)에 배포한다
+# - 수동 실행(workflow_dispatch): rollback(직전 버전으로) 또는 version(스테이징 PC에 보관된 버전으로). 둘 다 빌드하지 않는다
+# - 공개 저장소이므로 자체 호스팅 러너는 pull_request로 절대 실행하지 않는다 (포크 PR이 러너에서 코드를 돌릴 수 있음)
+# 스테이징 PC 준비: scripts/register-backend-task.ps1 (작업 스케줄러 EduHubBackend, 폴더 구조)
+# staging 환경: 변수 BACKEND_ROOT, APP_URL(선택 EDUHUB_WEB_ROOT, SERVER_PORT — Windows가 8080을 예약했으면 9080 등, APP_URL 포트와 맞춘다), 비밀 DB_URL, DB_USERNAME, DB_PASSWORD, EDUHUB_JWT_SECRET
+name: Deploy backend (staging)
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**']
+  workflow_dispatch:
+    inputs:
+      rollback:
+        description: '직전 버전으로 되돌리기 (한 단계만)'
+        type: boolean
+        default: false
+      version:
+        description: '보관된 버전으로 배포 (예: eduhub-0123456789ab). rollback과 함께 쓰지 않는다'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# 배포는 한 번에 하나씩, 진행 중인 배포는 취소하지 않는다 (중간에 끊기면 jar 교체가 반쯤 끝난 상태가 된다)
+concurrency:
+  group: deploy-backend-staging
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.name.outputs.version }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      # 테스트는 병합 전 CI(ci.yml)가 이미 통과시켰다
+      - run: ./gradlew bootJar
+      - name: Name jar eduhub-<SHA12>.jar
+        id: name
+        run: |
+          version="eduhub-${GITHUB_SHA::12}"
+          jar=$(ls build/libs/*.jar | grep -v -- '-plain\.jar$')
+          [ "$(echo "$jar" | wc -l)" -eq 1 ] || { echo "jar가 하나가 아니다: $jar"; exit 1; }
+          mkdir -p dist && cp "$jar" "dist/$version.jar"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: backend-jar
+          path: backend/dist/*.jar
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy:
+    needs: build
+    # 수동 실행은 build를 건너뛰므로(skipped) 그때도 배포 잡을 돌린다
+    if: >-
+      always() &&
+      (needs.build.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
+    runs-on: [self-hosted, windows, eduhub-staging]
+    environment: staging        # 필수 검토자 승인 후 시작
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - name: Download jar
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@v7
+        with:
+          name: backend-jar
+          path: ${{ runner.temp }}/backend-jar
+      - name: Deploy
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ROLLBACK: ${{ inputs.rollback }}
+          INPUT_VERSION: ${{ inputs.version }}
+          BUILT_VERSION: ${{ needs.build.outputs.version }}
+          JAR_DIR: ${{ runner.temp }}/backend-jar
+          BACKEND_ROOT: ${{ vars.BACKEND_ROOT }}
+          APP_URL: ${{ vars.APP_URL }}
+          # 비어 있으면 deploy-backend.ps1이 기존 config\application.properties를 그대로 쓴다
+          DB_URL: ${{ secrets.DB_URL }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          EDUHUB_JWT_SECRET: ${{ secrets.EDUHUB_JWT_SECRET }}
+          EDUHUB_WEB_ROOT: ${{ vars.EDUHUB_WEB_ROOT }}
+          SERVER_PORT: ${{ vars.SERVER_PORT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:BACKEND_ROOT) { throw 'staging variable BACKEND_ROOT is not set' }
+          if (-not $env:APP_URL) { throw 'staging variable APP_URL is not set' }
+          $common = @{ Root = $env:BACKEND_ROOT; HealthUrl = "$($env:APP_URL.TrimEnd('/'))/api/v1/health" }
+          if ($env:EVENT_NAME -eq 'push') {
+            $jar = Join-Path $env:JAR_DIR "$($env:BUILT_VERSION).jar"
+            .\scripts\deploy-backend.ps1 @common -Jar $jar
+          } elseif ($env:INPUT_ROLLBACK -eq 'true' -and $env:INPUT_VERSION) {
+            throw 'use rollback or version, not both'
+          } elseif ($env:INPUT_ROLLBACK -eq 'true') {
+            .\scripts\deploy-backend.ps1 @common -Rollback
+          } elseif ($env:INPUT_VERSION -match '^eduhub-[0-9a-f]{12}$') {
+            .\scripts\deploy-backend.ps1 @common -Version $env:INPUT_VERSION
+          } else {
+            throw 'set rollback, or a version like eduhub-<12 hex digits>'
+          }
+          exit $LASTEXITCODE
+      - name: Smoke test
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = $env:APP_URL.TrimEnd('/')
+          foreach ($path in '/api/v1/health', '/api/v1/courses') {
+            $r = Invoke-WebRequest -Uri "$base$path" -UseBasicParsing -TimeoutSec 10
+            if ($r.StatusCode -ne 200) { throw "$path -> $($r.StatusCode)" }
+            Write-Host "$path -> 200"
+          }

@@ -21,7 +21,9 @@
       "Bash(git push *)",
       "PowerShell(git push *)",
       "Bash(docker *)",
-      "PowerShell(docker *)"
+      "PowerShell(docker *)",
+      "Edit(./.github/workflows/**)",
+      "Bash(gh workflow run *)"
     ],
     "deny": [
       "Read(./.env)",
@@ -39,7 +41,9 @@
       "Bash(ssh *)",
       "PowerShell(ssh *)",
       "Bash(mysql *)",
-      "PowerShell(mysql *)"
+      "PowerShell(mysql *)",
+      "Bash(*deploy-backend*)",
+      "Bash(*deploy-frontend*)"
     ]
   },
   "hooks": {
