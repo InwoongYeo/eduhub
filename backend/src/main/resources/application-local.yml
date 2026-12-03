@@ -15,6 +15,8 @@ springdoc:
 
 # 로컬 초기 계정 (D-04)과 JWT 키. 환경 변수가 없으면 로컬 전용 기본값을 쓴다.
 eduhub:
+  auth:
+    cookie-secure: false
   admin:
     email: ${ADMIN_EMAIL:admin@eduhub.local}
     password: ${ADMIN_PASSWORD:local-admin-only}

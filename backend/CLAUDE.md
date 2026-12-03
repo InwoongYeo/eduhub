@@ -45,6 +45,10 @@ Spring Boot 4.1.2 · Java 21 · Gradle Kotlin DSL. 기본 패키지는 `com.eduh
 - 역할은 `EMPLOYEE`, `ADMIN` (D-14). `POST /api/v1/auth/login`이 HS256 JWT(`role` 클레임)를 발급하고 리소스 서버가 검증한다
 - 신청자·사용자 ID는 요청 파라미터로 받지 않고 컨트롤러에서 `CurrentUser.from(jwt).employeeId()`(`global.security`)로만 꺼낸다 (NFR-03, D-43)
 - `SecurityConfig`: API는 `/api/v1` 아래 (D-24). 로그인·Swagger·`GET /api/v1/courses/**` 공개 (D-22), 그 밖의 `/api/v1/courses/**`·`/api/v1/sessions/**`는 ADMIN, 관리자 전용 API는 `/api/v1/admin/**` 아래에 두고 ADMIN만 (D-44), 나머지는 인증 필요. 비밀번호는 BCrypt로만 저장
+- 쿠키 세션(D-49): `POST /api/v1/auth/session`(본문 없이 `EDUHUB_AT` HttpOnly 쿠키 + `XSRF-TOKEN`), `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`. 쿠키 이름·속성은 `global.security.AuthCookies` 한 곳, `Secure`는 `eduhub.auth.cookie-secure`(기본 true, local·dev false). 기존 `/auth/login` + Bearer 헤더도 그대로 쓴다
+- 토큰 읽기(`HeaderOrCookieBearerTokenResolver`): `Authorization: Bearer` 헤더 우선, 없으면(Bearer 아닌 스킴 포함) 쿠키. 공개 경로에서는 쿠키를 읽지 않는다. 공개 경로는 `SecurityConfig.PUBLIC_PATHS` 하나를 `permitAll`과 resolver가 같이 쓰므로, 공개 API를 추가할 때 이 배열에 넣는다
+- CSRF: 안전 메서드가 아니고 `Authorization: Bearer` 헤더가 없고 `EDUHUB_AT` 쿠키가 있는 요청에만 `X-XSRF-TOKEN`을 요구(`CookieAuthCsrfMatcher`, auth 로그인·세션·로그아웃 제외). 실패는 403 A002. 리소스 서버가 토큰 읽히는 요청을 CSRF에서 자동 제외하므로 `CsrfFilter` 매처를 `ObjectPostProcessor`로 덮어쓴다 — Spring Security를 올리면 `CsrfProtectionTest`를 꼭 확인한다. 덮어쓰므로 `ignoringRequestMatchers`는 무시되니 제외 경로는 `CSRF_EXEMPT_PATHS`에만 넣는다. "Bearer 헤더가 있는가"는 resolver와 매처가 같은 메서드로 판단한다(둘이 어긋나면 CSRF 우회)
+- 쿠키를 쓰는 MockMvc 쓰기 테스트는 `XSRF-TOKEN` 쿠키와 같은 값의 `X-XSRF-TOKEN` 헤더를 함께 보낸다. Bearer 헤더 테스트는 CSRF가 필요 없다
 
 ## OpenAPI 규칙
 
