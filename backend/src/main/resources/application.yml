@@ -24,5 +24,7 @@ springdoc:
     path: /swagger-ui.html
 
 eduhub:
+  auth:
+    cookie-secure: true   # 인증 쿠키 Secure 속성. http 개발 서버(local, dev)만 false (D-49)
   jwt:
     expiration: 1h

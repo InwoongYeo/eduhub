@@ -18,12 +18,12 @@
   ],
   "tags": [
     {
-      "name": "인증",
-      "description": "로그인과 액세스 토큰 발급"
-    },
-    {
       "name": "Enrollment",
       "description": "수강 신청"
+    },
+    {
+      "name": "인증",
+      "description": "로그인과 액세스 토큰 발급, 쿠키 세션"
     },
     {
       "name": "Admin Enrollment",
@@ -554,6 +554,55 @@
         }
       }
     },
+    "/api/v1/auth/session": {
+      "post": {
+        "tags": [
+          "인증"
+        ],
+        "summary": "세션 로그인",
+        "description": "로그인하고 액세스 토큰을 HttpOnly 쿠키(EDUHUB_AT)로 받는다. 본문에는 사용자 정보만 있다 (D-49)",
+        "operationId": "loginSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionUserResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "인증"
+        ],
+        "summary": "세션 로그아웃",
+        "description": "액세스 토큰 쿠키를 지운다. 쿠키가 없어도 204다",
+        "operationId": "logout",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": []
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -583,7 +632,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/admin/sessions/{sessionId}/completions": {
@@ -832,6 +882,28 @@
                   "additionalProperties": {
                     "type": "string"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "인증"
+        ],
+        "summary": "내 정보",
+        "description": "현재 로그인한 사용자의 정보를 돌려준다. 쿠키 또는 Bearer 토큰으로 인증한다",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionUserResponse"
                 }
               }
             }
@@ -1095,6 +1167,21 @@
           "email",
           "password"
         ]
+      },
+      "SessionUserResponse": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
       },
       "TokenResponse": {
         "type": "object",
