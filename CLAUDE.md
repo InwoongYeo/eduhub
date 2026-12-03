@@ -20,6 +20,7 @@ EduHub: 사내 교육과정 조회·수강 신청 시스템 (정원 초과 시 �
 - 실행: `./gradlew bootRun` (기본 프로필 `local`, H2 메모리 DB)
 - dev 프로필: 루트에서 `docker compose up -d` 후 `./gradlew bootRun --args='--spring.profiles.active=dev'`
 - 테스트: `./gradlew test` (자세한 명령은 `backend/CLAUDE.md`)
+- CI(D-51, `.github/workflows/ci.yml`, PR·main push): 백엔드 `./gradlew spotlessCheck test jacocoTestCoverageVerification`(서비스 계층 줄 커버리지 70% 미만이면 실패, 리포트 `build/reports/jacoco/test/html`), 프론트 `npm ci` → `npm run generate:api` → `npm run lint` → `npm test -- --ci` → `npm run build`. PR 전에 로컬에서 같은 명령을 돌린다
 - Swagger UI: `http://localhost:8080/swagger-ui.html` (`local`에서만, D-07)
 - 프론트(`frontend/`에서, Node `^20.19.0 || >=22.12.0`): `npm install` → `npm run generate:api` → `npm test` / `npm run dev`(course-mfe, 포트 3001) / `npm run dev:enrollment`(enrollment-mfe, 포트 3002) / `npm run dev:shell`(shell, 포트 3000). 전체 화면은 백엔드와 세 개발 서버를 모두 띄우고 `http://localhost:3000`을 연다(원격 하나가 꺼져 있으면 그 화면만 "화면을 불러오지 못했습니다"). 쿠키는 localhost 포트끼리 공유되므로 두 역할을 함께 보려면 다른 브라우저 창을 쓴다. `/api`는 8080으로 프록시하고, Windows가 8080을 예약했으면 백엔드를 `--args='--server.port=9080'`로 띄우고 셸 환경 변수로 프록시 대상을 바꾼다(PowerShell: `$env:EDUHUB_API_TARGET='http://localhost:9080'; npm run dev:enrollment`, `.env`에 적어도 읽지 않음). local 초기 계정은 관리자 1명·임직원 2명(D-47)
 - Windows PowerShell 5.1에서는 `&&` 대신 `;`, `./gradlew` 대신 `.\gradlew.bat`
