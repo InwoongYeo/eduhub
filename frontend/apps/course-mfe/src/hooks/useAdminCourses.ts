@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { GetCoursesStatusEnum, PageResponseCourseSummaryResponse } from '@eduhub/api-client';
 import { adminCourseApi } from '../api/courseApi';
-import { isAuthError, messageOf } from '../api/apiError';
-import { clearToken } from '../auth/adminSession';
+import { isAuthError, messageOf } from '@eduhub/common';
 
 export interface UseAdminCoursesParams {
   keyword?: string;
@@ -12,7 +11,7 @@ export interface UseAdminCoursesParams {
   reloadKey?: number; // 바꾸면 같은 조건으로 다시 불러온다
 }
 
-/** 관리 화면의 과정 목록 훅. 늦게 도착한 이전 응답은 버린다. 401이면 토큰을 지우고 unauthorized를 켠다. */
+/** 관리 화면의 과정 목록 훅. 늦게 도착한 이전 응답은 버린다. 401이면 unauthorized를 켠다. */
 export function useAdminCourses({ keyword, status, page, size, reloadKey = 0 }: UseAdminCoursesParams) {
   const [data, setData] = useState<PageResponseCourseSummaryResponse>();
   const [loading, setLoading] = useState(true);
@@ -33,7 +32,6 @@ export function useAdminCourses({ keyword, status, page, size, reloadKey = 0 }: 
       .catch((e: unknown) => {
         if (ignore) return;
         if (isAuthError(e)) {
-          clearToken();
           setUnauthorized(true);
         }
         setError(messageOf(e, '과정 목록을 불러오지 못했습니다.'));

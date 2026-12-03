@@ -101,3 +101,6 @@ export function MyEnrollmentsPage({ onAuthError }: { onAuthError: () => void }) 
     </Stack>
   );
 }
+
+// Module Federation 노출용 (shell이 기본 내보내기를 가져온다)
+export default MyEnrollmentsPage;

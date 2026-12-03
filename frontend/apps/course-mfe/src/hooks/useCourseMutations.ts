@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import type { CourseRequest, SessionRequest } from '@eduhub/api-client';
 import { adminCourseApi } from '../api/courseApi';
-import { isAuthError, messageOf } from '../api/apiError';
-import { clearToken } from '../auth/adminSession';
+import { isAuthError, messageOf } from '@eduhub/common';
 
 /**
  * 과정·회차 등록/수정/종료 훅. 각 함수는 성공하면 true를 돌려준다.
  * pending·error는 하나를 공유한다 (대화상자 하나에서 한 번에 한 작업만 하므로).
- * 401이면 토큰을 지우고 unauthorized를 켠다.
+ * 401이면 unauthorized를 켠다.
  */
 export function useCourseMutations() {
   const [pending, setPending] = useState(false);
@@ -22,7 +21,6 @@ export function useCourseMutations() {
       return true;
     } catch (e) {
       if (isAuthError(e)) {
-        clearToken();
         setUnauthorized(true);
       }
       setError(messageOf(e, '요청을 처리하지 못했습니다.'));

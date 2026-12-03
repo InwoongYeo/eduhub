@@ -9,6 +9,7 @@
     "generate:api": "npm run generate:api -w packages/api-client",
     "dev": "npm run dev -w apps/course-mfe",
     "dev:enrollment": "npm run dev -w apps/enrollment-mfe",
+    "dev:shell": "npm run dev -w apps/shell",
     "test": "npm test --workspaces --if-present"
   }
 }

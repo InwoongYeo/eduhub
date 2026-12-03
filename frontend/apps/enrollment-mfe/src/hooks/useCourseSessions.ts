@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CourseDetailResponse, MyEnrollmentResponse } from '@eduhub/api-client';
 import { courseApi, enrollmentApi } from '../api/enrollmentApi';
-import { isAuthError, messageOf } from '../api/apiError';
+import { isAuthError, messageOf } from '@eduhub/common';
 
 /** 과정 상세(회차 포함)와 내 신청 내역을 함께 불러온다. 회차별 내 신청은 sessionId로 찾는다. */
 export function useCourseSessions(courseId: number | undefined, onAuthError: () => void) {

@@ -1,21 +1,17 @@
 import { useCallback, useState } from 'react';
-import { Box, Button, Container, Stack, Tab, Tabs } from '@mui/material';
-import { clearToken, getToken } from './auth/adminSession';
+import { Alert, Box, Button, CircularProgress, Container, Stack, Tab, Tabs } from '@mui/material';
+import { useSession } from '@eduhub/common';
 import { AdminCoursePage } from './pages/AdminCoursePage';
 import { AdminLoginForm } from './pages/AdminLoginForm';
 import { CourseListPage } from './pages/CourseListPage';
 
-/** 상단 탭으로 과정 조회 / 과정 관리를 전환한다 (D-38, 라우터 없이 상태로 전환). */
+/** 상단 탭으로 과정 조회 / 과정 관리를 전환한다 (D-38, 라우터 없이 상태로 전환). 로그인 상태는 쿠키 세션(D-49)에서 온다. */
 export function App() {
   const [tab, setTab] = useState<'list' | 'admin'>('list');
-  const [loggedIn, setLoggedIn] = useState(() => getToken() !== null);
+  const { status, user, error, logout, markExpired } = useSession();
+  const loggedIn = status === 'authenticated' && user?.role === 'ADMIN';
 
-  // 토큰은 adminSession(sessionStorage)에만 두고, 여기서는 로그인 여부만 안다
-  const handleUnauthorized = useCallback(() => setLoggedIn(false), []);
-  const logout = () => {
-    clearToken();
-    setLoggedIn(false);
-  };
+  const handleUnauthorized = useCallback(() => markExpired(), [markExpired]);
 
   return (
     <Container sx={{ py: 4 }}>
@@ -24,13 +20,20 @@ export function App() {
           <Tab label="과정 조회" value="list" />
           <Tab label="과정 관리" value="admin" />
         </Tabs>
-        {tab === 'admin' && loggedIn && <Button onClick={logout}>로그아웃</Button>}
+        {tab === 'admin' && loggedIn && <Button onClick={() => void logout()}>로그아웃</Button>}
       </Stack>
       <Box>
         {tab === 'list' && <CourseListPage />}
-        {tab === 'admin' && (loggedIn
-          ? <AdminCoursePage onUnauthorized={handleUnauthorized} />
-          : <AdminLoginForm onLoggedIn={() => setLoggedIn(true)} />)}
+        {tab === 'admin' && (status === 'loading'
+          ? <CircularProgress aria-label="세션 확인 중" />
+          : loggedIn
+            ? <AdminCoursePage onUnauthorized={handleUnauthorized} />
+            : (
+              <>
+                {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+                <AdminLoginForm onLoggedIn={() => {}} />
+              </>
+            ))}
       </Box>
     </Container>
   );

@@ -2,7 +2,7 @@
 
 - 설계: `docs/design/shell-auth.md` (2026-12-03 승인, Q1~Q10 모두 제안대로)
 - 브랜치: ① `feature/shell-mf`에서 백엔드 PR, 병합 뒤 ② `main`에서 새 브랜치 `feature/shell-mf-frontend`로 프론트 PR (Q2)
-- 상태: 승인 (2026-12-03). 진행 중
+- 상태: 승인 (2026-12-03). T1~T10과 critical-reviewer 최종 검토 완료(PR ① #26, CSRF 핫픽스 #27). PR ② 남음
 
 | PR | 작업 | 담당 | 완료 명령 |
 |---|---|---|---|
@@ -143,6 +143,8 @@ T6을 T7·T8보다 먼저 하는 이유: MF 플러그인 동작이 가장 큰 �
 - 테스트: 토큰 저장소 mock을 `@eduhub/common` mock(`useSession`)으로 바꾼다. 단언 내용(로그인 화면 이동, 거부 메시지, 401·403 처리)은 유지. 삭제된 파일의 테스트만 지운다
 - 완료: `npm test`(전체 워크스페이스), 두 앱 `typecheck`·`build`
 - `grep -rn "sessionStorage\|roleOf\|Token" frontend/apps/*/src`에 토큰 보관 흔적이 남지 않아야 한다
+- (T6 검토 경고 2) 두 원격 `package.json`에 `"@eduhub/common": "0.0.1"` 의존성을 넣고 원격 소스가 실제로 `@eduhub/common`을 import해야 MF shared에 들어간다. 완료 확인(메인): shell(3000)에서 `@eduhub/common` 모듈(`SessionContext.tsx`)이 한 번만 로드되는지 네트워크 탭으로 확인
+- 원격의 API 인스턴스(`courseApi` 등)도 axios 기본값(XSRF)을 그대로 써야 한다. 인터셉터·`withCredentials` 같은 설정을 공용 인스턴스에만 넣지 않는다(T6 검토)
 
 ### T8. shell 완성
 
@@ -161,18 +163,34 @@ T6을 T7·T8보다 먼저 하는 이유: MF 플러그인 동작이 가장 큰 �
 - `navigation.test.ts`: `safeNext`(내부 경로, `//evil.com`, `https://…`, `/\\evil`, 빈 값), `homeOf`, `menuOf`
 - `App.test.tsx`(`MemoryRouter` 또는 초기 경로 지정): 비로그인 `/admin/courses` → 로그인 화면, 로그인 성공 뒤 `next` 이동, EMPLOYEE로 `/admin/courses` → 권한 안내, 역할별 메뉴, 원격 `onAuthError` 호출 → 로그인 화면, 원격 import 실패 → 오류 문구와 [다시 시도], 없는 경로 → 안내
 - 완료: `npm test -w apps/shell`, `typecheck`, `build`, 전체 `npm test`
+- `CourseAdmin`의 props 이름은 기존 `onUnauthorized`(다른 원격은 `onAuthError`). shell은 같은 처리 함수를 넘긴다
+- (T6 검토 경고 1) 원격 장애 격리: shell은 시작 때 쓰지 않는 원격의 `remoteEntry.js`도 받으며 실패 시 여러 번 재시도한다. `RemoteBoundary`가 `lazy()` import 오류만 잡으므로, 시작 시 remoteEntry 실패가 shell 전체(로그인·메뉴)를 막지 않는지 확인한다. 필요하면 런타임 재시도 줄이기·원격 등록을 지연 로딩으로 바꾸기. **메인 브라우저 확인**: course만 끔, enrollment만 끔, 둘 다 끔 각각에서 shell 로그인 화면·메뉴·살아 있는 원격 화면이 정상이고 죽은 원격 경로는 "화면을 불러오지 못했습니다."
+- **구현 결과**: `shareStrategy: 'loaded-first'`로 시작 때 원격을 받지 않게 했다. 브라우저 확인 통과(위 세 경우, 원격 재기동 뒤 [다시 시도]로 복구, `SessionContext.tsx`·React·MUI 한 번만 로드, `/enroll`→`/my/enrollments` 전환). 원격 로드 실패는 화면에서 잡히지만 콘솔에 MF 런타임의 "Uncaught Error RUNTIME-008"이 남는다(동작 영향 없음). 검토 1회차 심각 1(같은 구조 라우트 사이 원격·오류 상태 재사용)은 라우트별 `key`로 수정
 
 ### T9. 문서 (메인)
 
 - `docs/requirements.md`: D-50 추가. D-25 "운영 배포 방식은 MFE 연결 때" → D-50, D-47 "공용 패키지" → D-50, 개요 줄(21행)과 기술 스택 아래 설명 갱신
 - 루트 `CLAUDE.md`: 진행 상태, 디렉터리 지도(`apps/shell` 3000, `packages/common`), 실행 명령(`npm run dev:shell`, 네 서버 함께 띄우기)
 - `frontend/CLAUDE.md`: 앱 목록, 공용 코드 규칙(인증·오류 해석은 `@eduhub/common`), MF 노출 규칙(원격은 로그인 폼 없이 `onAuthError`만)
-- `.env.example`: `EDUHUB_COURSE_REMOTE`, `EDUHUB_ENROLLMENT_REMOTE`, `EDUHUB_BASE`(빌드용, 셸 환경 변수로 읽음을 주석으로)
+- `.env.example`: `EDUHUB_COURSE_REMOTE`, `EDUHUB_ENROLLMENT_REMOTE`, `EDUHUB_BASE`(빌드용, 셸 환경 변수로 읽음을 주석으로 — 최종 검토 W1로 `EDUHUB_COURSE_BASE`·`EDUHUB_ENROLLMENT_BASE`로 나누고 shell은 `/` 고정). 원격 URL은 shell 빌드 산출물에 박히므로 운영 빌드는 반드시 지정(한 출처면 `/mfe/course/remoteEntry.js` 같은 상대 경로로 충분 — T6 검토로 확인)
+- Node 요구: `@module-federation/vite`의 `engines`가 `node ^20.19.0 || >=22.12.0` → `frontend/CLAUDE.md`·루트 실행 명령에 기록
+- D-50에 shared 정책 기록: singleton, `requiredVersion`은 각 앱 `package.json`에서 읽음, `strictVersion`은 끔(어긋나면 경고만 — 화면 전체가 안 뜨는 것보다 낫다고 판단)
 - 설계·계획 상태 "완료"
 
 ### T10. 브라우저 확인 (메인 + 개발자)
 
-설계 10장 마지막 행. 개발자 도구로 `EDUHUB_AT` HttpOnly, `sessionStorage` 비어 있음, POST 요청의 `X-XSRF-TOKEN` 헤더 확인. 결과를 스크린샷으로 공유.
+설계 10장 마지막 행. 한 브라우저에서는 3000·3001·3002가 쿠키를 공유하므로(설계 8장) 관리자·임직원 흐름은 차례로 확인하거나 다른 브라우저 창을 쓴다. 쿠키 로그인 뒤 **로그인 상태 GET → 쓰기(POST)** 순서가 403 A002 없이 성공하는지 반드시 확인(T7 브라우저 확인에서 백엔드가 인증된 요청마다 `XSRF-TOKEN`을 지우는 결함을 발견). 개발자 도구로 `EDUHUB_AT` HttpOnly, `sessionStorage` 비어 있음, POST 요청의 `X-XSRF-TOKEN` 헤더 확인. 결과를 스크린샷으로 공유.
+
+- **결과(2026-12-03, 백엔드 8080 local)**: 모두 통과.
+  - 비로그인 `/courses`: 과정 목록 표시, 메뉴는 [과정 목록]·[로그인]만
+  - 임직원 흐름: `/enroll` → `/login?next=%2Fenroll` → 로그인 → `/enroll`로 복귀. 과정 상세 GET 뒤 신청 POST 201("신청이 확정되었습니다"), 취소 POST 200, 내 신청 내역에 "취소" 표시
+  - 임직원으로 `/admin/courses`: "이 화면을 볼 권한이 없습니다." 로그아웃: `/courses`로 이동하고 쿠키가 지워짐
+  - 관리자 흐름: next 없이 로그인하면 `/admin/courses`. 과정 상세·회차 명단 GET 200, 과정 수정 PUT 200
+  - 보안 확인:
+    - `sessionStorage`·`localStorage`가 비어 있음
+    - `document.cookie`에는 `XSRF-TOKEN`만 보이므로 `EDUHUB_AT`은 HttpOnly
+    - 쓰기 요청에 `X-XSRF-TOKEN`(쿠키와 같은 값)이 붙고 `Authorization` 헤더는 없음
+    - `EDUHUB_AT`의 쿠키 속성은 `AuthControllerTest`가 고정한다
 
 ---
 

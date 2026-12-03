@@ -1,7 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { CompletionResponse } from '@eduhub/api-client';
 import { adminEnrollmentApi } from '../api/courseApi';
-import { getToken, saveToken } from '../auth/adminSession';
 import { useCompletion } from './useCompletion';
 
 jest.mock('../api/courseApi', () => ({ adminEnrollmentApi: { complete: jest.fn() } }));
@@ -11,7 +10,6 @@ const okResponse: { data: CompletionResponse } = { data: { completed: [1, 2], fa
 
 beforeEach(() => {
   complete.mockReset();
-  sessionStorage.clear();
 });
 
 test('요청 본문을 { employeeIds }로 보내고 응답을 돌려준다', async () => {
@@ -54,8 +52,7 @@ test('메시지가 없으면 기본 메시지', async () => {
   expect(result.current.error).toBe('수료 처리하지 못했습니다.');
 });
 
-test.each([401, 403])('%i이면 토큰을 지우고 onAuthError를 1회 부른다', async (status) => {
-  saveToken('t');
+test.each([401, 403])('%i이면 onAuthError를 1회 부른다', async (status) => {
   const onAuthError = jest.fn();
   complete.mockRejectedValue({ response: { status, data: { message: 'x' } } });
   const { result } = renderHook(() => useCompletion(onAuthError));
@@ -66,7 +63,6 @@ test.each([401, 403])('%i이면 토큰을 지우고 onAuthError를 1회 부른�
   });
 
   expect(returned).toBeNull();
-  expect(getToken()).toBeNull();
   expect(onAuthError).toHaveBeenCalledTimes(1);
 });
 

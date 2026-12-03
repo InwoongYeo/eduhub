@@ -1,7 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { RosterResponse } from '@eduhub/api-client';
 import { adminEnrollmentApi } from '../api/courseApi';
-import { getToken, saveToken } from '../auth/adminSession';
 import { useRoster } from './useRoster';
 
 jest.mock('../api/courseApi', () => ({ adminEnrollmentApi: { roster: jest.fn() } }));
@@ -25,7 +24,6 @@ const rosterOf = (sessionId: number): { data: RosterResponse } => ({
 
 beforeEach(() => {
   roster.mockReset();
-  sessionStorage.clear();
 });
 
 test('sessionId가 없으면 조회하지 않는다', () => {
@@ -64,15 +62,13 @@ test('메시지가 없으면 기본 메시지', async () => {
   await waitFor(() => expect(result.current.error).toBe('명단을 불러오지 못했습니다.'));
 });
 
-test.each([401, 403])('%i이면 토큰을 지우고 onAuthError를 1회 부른다', async (status) => {
-  saveToken('t');
+test.each([401, 403])('%i이면 onAuthError를 1회 부른다', async (status) => {
   const onAuthError = jest.fn();
   roster.mockRejectedValue({ response: { status, data: { message: 'x' } } });
 
   const { result } = renderHook(() => useRoster(1, onAuthError));
 
   await waitFor(() => expect(result.current.loading).toBe(false));
-  expect(getToken()).toBeNull();
   expect(onAuthError).toHaveBeenCalledTimes(1);
 });
 
