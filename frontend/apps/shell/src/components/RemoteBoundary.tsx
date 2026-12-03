@@ -36,7 +36,6 @@ interface Props<P extends object> {
 export function RemoteBoundary<P extends object>({ load, componentProps }: Props<P>) {
   const [attempt, setAttempt] = useState(0);
   // load가 바뀌면(다른 원격 경로) 새 lazy를 만들고, 다시 시도하면 attempt로 새로 만든다
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- attempt는 본문에서 쓰지 않지만 바뀔 때 lazy를 새로 만드는 리셋 키다
   const Remote = useMemo(() => lazy(load) as unknown as ComponentType<P>, [load, attempt]);
   return (
     <ErrorBoundary key={attempt} onRetry={() => setAttempt((n) => n + 1)}>
