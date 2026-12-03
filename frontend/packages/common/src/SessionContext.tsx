@@ -43,7 +43,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
     return () => {
       // 언마운트·StrictMode 재실행 때 앞선 응답을 무효화한다
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- DOM ref가 아닌 세대 번호라 정리 시점의 최신 값을 올리는 것이 의도다
       generation.current++;
     };
   }, []);
