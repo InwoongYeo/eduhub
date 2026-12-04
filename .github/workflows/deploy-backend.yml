@@ -4,7 +4,7 @@
 # - 공개 저장소이므로 자체 호스팅 러너는 pull_request로 절대 실행하지 않는다 (포크 PR이 러너에서 코드를 돌릴 수 있음)
 # 스테이징 PC 준비: scripts/register-backend-task.ps1 (작업 스케줄러 EduHubBackend, 폴더 구조)
 # staging 환경: 변수 BACKEND_ROOT, APP_URL(선택 EDUHUB_WEB_ROOT, SERVER_PORT — Windows가 8080을 예약했으면 9080 등, APP_URL 포트와 맞춘다), 비밀 DB_URL, DB_USERNAME, DB_PASSWORD, EDUHUB_JWT_SECRET
-name: Deploy backend (staging)
+name: deploy-backend
 on:
   push:
     branches: [main]

@@ -5,7 +5,7 @@
 # - 공개 저장소이므로 자체 호스팅 러너는 pull_request로 절대 실행하지 않는다 (포크 PR이 러너에서 코드를 돌릴 수 있음)
 # 스테이징 PC 준비: D-55(scripts/register-backend-task.ps1) + staging 변수 EDUHUB_WEB_ROOT=<BACKEND_ROOT>\web\current 로 백엔드를 한 번 배포
 # staging 환경: 변수 BACKEND_ROOT, APP_URL (백엔드와 같은 값)
-name: Deploy frontend (staging)
+name: deploy-frontend
 on:
   push:
     branches: [main]
