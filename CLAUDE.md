@@ -12,6 +12,7 @@ EduHub: 사내 교육과정 조회·수강 신청 시스템 (정원 초과 시 �
 - `backend/`: Spring Boot 4.1.2 / Java 21 API 서버 (Gradle Kotlin DSL). 규칙은 `backend/CLAUDE.md`
 - `frontend/`: npm workspaces. `apps/shell`(MF 호스트, 포트 3000), `apps/course-mfe`(React 18 + TS + MUI, 원격 겸 단독 실행, 포트 3001), `apps/enrollment-mfe`(임직원 신청 화면, 원격 겸 단독 실행, 포트 3002), `packages/common`(`@eduhub/common`: 세션·오류 해석), `packages/api-client`(OpenAPI 생성 클라이언트). 규칙은 `frontend/CLAUDE.md`
 - `docs/requirements.md`: 개요, 기술 스택, FR·NFR, 결정 사항
+- `docs/runbook.md`: 사람이 따라 하는 운영 절차 (지금은 스테이징 배포 승인 전 확인만, D-58)
 - `docker-compose.yml`: dev 프로필용 MySQL 8.4
 - `.env.example`: 환경 변수 예시 (`.env`로 복사해 사용)
 

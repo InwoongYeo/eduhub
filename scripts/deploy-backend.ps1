@@ -17,7 +17,8 @@
 # Optional environment variables -> config\application.properties (all four or none):
 #   DB_URL, DB_USERNAME, DB_PASSWORD, EDUHUB_JWT_SECRET; plus EDUHUB_WEB_ROOT (optional, eduhub.web-root)
 #   and SERVER_PORT (optional, server.port; e.g. 9080 when Windows reserves 8080 - match -HealthUrl).
-#   None passed: the existing file stays as it is.
+#   None passed: the existing file stays as it is. EDUHUB_WEB_ROOT or SERVER_PORT without the four
+#   secrets is refused before anything changes (they would be silently ignored otherwise).
 #
 # If <HealthUrl> does not answer 200 after the swap, the previous jar and previous config are restored
 # and the script exits 1. A new jar (-Jar) that failed is removed from releases so it cannot be picked later.
@@ -114,6 +115,25 @@ $null = Get-ScheduledTask -TaskName $TaskName   # fails early if the task is mis
 $oldVersion = Read-Text $currentVersionFile
 $oldPrevious = Read-Text $previousVersionFile
 
+# config from environment: all four secrets or none. Checked before anything is copied or stopped.
+$secretNames = @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'EDUHUB_JWT_SECRET')
+$given = @($secretNames | Where-Object { [Environment]::GetEnvironmentVariable($_) })
+$writeConfig = $given.Count -gt 0
+if ($writeConfig -and $given.Count -ne $secretNames.Count) {
+    $missing = ($secretNames | Where-Object { $given -notcontains $_ }) -join ', '
+    Fail "secrets are partly set; missing: $missing (set all four or none)"
+}
+if (-not $writeConfig) {
+    $orphans = @(@('EDUHUB_WEB_ROOT', 'SERVER_PORT') | Where-Object { [Environment]::GetEnvironmentVariable($_) })
+    if ($orphans.Count -gt 0) {
+        Fail "$($orphans -join ', ') set but no secrets were passed; they are written to config only together with $($secretNames -join ', ') (set all four, or unset $($orphans -join ', ') to keep the existing config)"
+    }
+}
+if (-not $writeConfig -and -not (Test-Path -LiteralPath $configFile)) {
+    Fail "$configFile does not exist and no secrets were passed"
+}
+if ($env:SERVER_PORT -and $env:SERVER_PORT -notmatch '^[0-9]{1,5}$') { Fail "SERVER_PORT must be a port number: $env:SERVER_PORT" }
+
 switch ($PSCmdlet.ParameterSetName) {
     'Jar' {
         $Jar = [IO.Path]::GetFullPath($Jar)
@@ -138,18 +158,6 @@ if (-not (Test-Path -LiteralPath $targetJar)) {
 }
 if ($target -eq $oldVersion -and $PSCmdlet.ParameterSetName -ne 'Jar') { Fail "$target is already the current version" }
 
-# config from environment: all four secrets or none
-$secretNames = @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'EDUHUB_JWT_SECRET')
-$given = @($secretNames | Where-Object { [Environment]::GetEnvironmentVariable($_) })
-$writeConfig = $given.Count -gt 0
-if ($writeConfig -and $given.Count -ne $secretNames.Count) {
-    $missing = ($secretNames | Where-Object { $given -notcontains $_ }) -join ', '
-    Fail "secrets are partly set; missing: $missing (set all four or none)"
-}
-if (-not $writeConfig -and -not (Test-Path -LiteralPath $configFile)) {
-    Fail "$configFile does not exist and no secrets were passed"
-}
-
 Write-Step "current: $(if ($oldVersion) { $oldVersion } else { '(none)' }) -> target: $target ($($PSCmdlet.ParameterSetName))"
 
 # ---------------------------------------------------------------- swap
@@ -166,10 +174,7 @@ if ($writeConfig) {
         "eduhub.jwt.secret=$(ConvertTo-PropertyValue $env:EDUHUB_JWT_SECRET)"
     )
     if ($env:EDUHUB_WEB_ROOT) { $lines += "eduhub.web-root=$(ConvertTo-PropertyValue $env:EDUHUB_WEB_ROOT)" }
-    if ($env:SERVER_PORT) {
-        if ($env:SERVER_PORT -notmatch '^[0-9]{1,5}$') { Fail "SERVER_PORT must be a port number: $env:SERVER_PORT" }
-        $lines += "server.port=$env:SERVER_PORT"
-    }
+    if ($env:SERVER_PORT) { $lines += "server.port=$env:SERVER_PORT" }
     Write-Text $configFile (($lines -join "`n") + "`n")
     Write-Step 'wrote config\application.properties from secrets'
 }

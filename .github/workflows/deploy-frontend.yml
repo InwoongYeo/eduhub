@@ -84,6 +84,8 @@ jobs:
       always() &&
       (needs.build.result == 'success' ||
        (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
+    # 러너가 꺼져 있으면 실패하지 않고 Queued로 최대 24시간 기다린다. 확인 잡은 두지 않고
+    # 승인 전에 러너가 Idle인지 사람이 본다 (docs/runbook.md, D-58)
     runs-on: [self-hosted, windows, eduhub-staging]
     environment: staging        # 필수 검토자 승인 후 시작
     concurrency:
