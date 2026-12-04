@@ -42,8 +42,10 @@
       "PowerShell(ssh *)",
       "Bash(mysql *)",
       "PowerShell(mysql *)",
-      "Bash(*deploy-backend*)",
-      "Bash(*deploy-frontend*)"
+      "Bash(*deploy-backend.ps1*)",
+      "PowerShell(*deploy-backend.ps1*)",
+      "Bash(*deploy-frontend.ps1*)",
+      "PowerShell(*deploy-frontend.ps1*)"
     ]
   },
   "hooks": {
