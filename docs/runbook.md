@@ -56,7 +56,7 @@ $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create
 
 ## 2. 평소 배포 (자동: 병합 → 승인)
 
-1. PR을 `main`에 병합한다(CI 통과 필수, D-52). `backend/**`가 바뀌면 `Deploy backend (staging)`, `frontend/**`가 바뀌면 `Deploy frontend (staging)`이 시작된다. `scripts/`·`docs/`·`.github/`만 바뀐 병합은 배포하지 않는다
+1. PR을 `main`에 병합한다(CI 통과 필수, D-52). `backend/**`가 바뀌면 `deploy-backend`, `frontend/**`가 바뀌면 `deploy-frontend`가 시작된다(이름을 바꾸기 전 실행은 `Deploy backend (staging)`·`Deploy frontend (staging)`으로 보인다, D-60). `scripts/`·`docs/`·`.github/`만 바뀐 병합은 배포하지 않는다
 2. 빌드 잡(ubuntu)이 끝나면 deploy 잡이 `staging` 승인을 기다린다(Pending). **승인 전에 2-1을 확인한다**
 3. Actions의 실행 화면 → Review deployments → `staging` 체크 → Approve
 4. deploy 잡이 끝나면 4장 확인을 한다. 잡이 실패했으면 Deploy 단계 로그의 마지막 `ERROR` 줄을 본다
@@ -203,7 +203,7 @@ netsh int ipv4 show excludedportrange protocol=tcp
 
 | 방법 | 절차 | 확인 |
 |---|---|---|
-| GitHub에서 | Actions → `Deploy backend (staging)` 또는 `Deploy frontend (staging)` → Run workflow → 브랜치 `main` → `rollback` 체크(직전 한 단계) 또는 `version`에 보관된 버전 입력(둘 중 하나만) → 승인(2-1 확인) | 미확인 |
+| GitHub에서 | Actions → `deploy-backend` 또는 `deploy-frontend` → Run workflow → 브랜치 `main` → `rollback` 체크(직전 한 단계) 또는 `version`에 보관된 버전 입력(둘 중 하나만) → 승인(2-1 확인) | 미확인 |
 | 스테이징 PC에서 | 3-3의 `-Rollback` 또는 `-Version` | 확인함 |
 
 - `-Rollback`은 한 단계만 간다(되돌린 뒤 `previous.version`이 빈다). 더 이전으로는 `-Version`을 쓴다. 보관된 버전은 5장 명령으로 본다
