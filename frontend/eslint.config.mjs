@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', 'packages/api-client/src/generated/**', '**/.__mf__temp/**', '**/.vite/**'],
+    ignores: ['**/dist/**', '**/dist-web/**', '**/node_modules/**', 'packages/api-client/src/generated/**', '**/.__mf__temp/**', '**/.vite/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

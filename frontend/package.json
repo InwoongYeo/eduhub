@@ -12,7 +12,8 @@
     "dev:shell": "npm run dev -w apps/shell",
     "lint": "eslint . --max-warnings 0",
     "test": "npm test --workspaces --if-present --",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "build:web": "node scripts/build-web.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

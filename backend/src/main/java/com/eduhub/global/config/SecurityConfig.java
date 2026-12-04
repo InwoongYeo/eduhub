@@ -15,6 +15,7 @@ import com.eduhub.global.security.CookieAuthCsrfMatcher;
 import com.eduhub.global.security.HeaderOrCookieBearerTokenResolver;
 import com.eduhub.global.security.JwtProperties;
 import com.eduhub.global.security.JwtTokenProvider;
+import com.eduhub.global.security.NonApiReadMatcher;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
@@ -80,7 +81,9 @@ public class SecurityConfig {
 			PATHS.matcher(HttpMethod.GET, "/api/v1/health"),
 			// FR-01·02: 과정 조회
 			PATHS.matcher(HttpMethod.GET, "/api/v1/courses"),
-			PATHS.matcher(HttpMethod.GET, "/api/v1/courses/**")))
+			PATHS.matcher(HttpMethod.GET, "/api/v1/courses/**"),
+			// D-56: /api 밖의 GET·HEAD는 정적 파일이라 공개
+			new NonApiReadMatcher()))
 			.toArray(RequestMatcher[]::new);
 
 	@Bean

@@ -9,5 +9,7 @@
 - 인증 세션(`SessionProvider`·`useSession`)과 오류 해석(`statusOf`·`isAuthError`·`messageOf`)은 `packages/common`(`@eduhub/common`)에서만 가져온다. 확인 대화상자 같은 화면 컴포넌트는 앱별로 둔다 (D-50)
 - MF 노출 모듈(`CourseCatalog`, `CourseAdmin`, `CourseSearch`, `MyEnrollments`)은 로그인 폼을 그리지 않고 401·403에서 콜백(`onAuthError`, `CourseAdmin`만 `onUnauthorized`)만 부른다. 노출 페이지의 props를 바꾸면 `apps/shell/src/remotes.d.ts`도 고친다
 - shared singleton(react·react-dom·MUI·emotion·`@eduhub/common`)은 `strictVersion`을 끄고 각 앱 `package.json` 버전을 읽으므로, 세 앱의 이 의존성 버전을 같게 유지한다. 원격에 새 공용 의존성을 추가하면 세 `vite.config.ts`의 `shared`도 맞춘다
+- 배포용 빌드는 `npm run build:web -- web-<SHA12>`(`scripts/build-web.mjs`): 세 앱을 운영 경로(`/`, `/mfe/course/`, `/mfe/enrollment/`)로 빌드해 `dist-web/`(커밋 안 함)에 묶고 `version.txt`를 쓴다. 백엔드가 이 폴더를 web-root로 서빙한다(D-56). 원격 경로·주소 변수를 손으로 넣어 빌드하지 않는다
+- shell에 화면 경로를 추가할 때 경로 마지막 조각에 `.`을 넣지 않는다. 백엔드는 `.`이 없는 없는 경로만 `index.html`로 돌려준다(D-56 Q2)
 - shell의 이동 규칙(`safeNext`·`homeOf`·`menuOf`)은 `apps/shell/src/domain/navigation.ts` 순수 함수에만 둔다
 - enrollment-mfe의 버튼·상태 표시 규칙은 `src/domain/enrollmentView.ts` 순수 함수에만 둔다. 화면에서 규칙을 다시 만들지 않는다

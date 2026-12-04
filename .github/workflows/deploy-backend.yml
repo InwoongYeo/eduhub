@@ -24,9 +24,8 @@ permissions:
   contents: read
 
 # 배포는 한 번에 하나씩, 진행 중인 배포는 취소하지 않는다 (중간에 끊기면 jar 교체가 반쯤 끝난 상태가 된다)
-concurrency:
-  group: deploy-backend-staging
-  cancel-in-progress: false
+# 프론트 배포(deploy-frontend.yml)와 같은 그룹: 같은 PC를 만진다 (D-56 Q4). 그룹은 deploy 잡에 둔다(빌드 잡은 막지 않는다)
+# 한계: 같은 그룹에서 대기할 수 있는 실행은 하나다. 다른 워크플로의 병합이 대기 중인 배포를 취소할 수 있으니 취소되면 다시 실행한다
 
 jobs:
   build:
@@ -71,6 +70,9 @@ jobs:
        (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
     runs-on: [self-hosted, windows, eduhub-staging]
     environment: staging        # 필수 검토자 승인 후 시작
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
     timeout-minutes: 20
     defaults:
       run:

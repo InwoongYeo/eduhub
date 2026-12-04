@@ -16,7 +16,8 @@ Spring Boot 4.1.2 · Java 21 · Gradle Kotlin DSL. 기본 패키지는 `com.eduh
 
 ## 계층 규칙
 
-- 도메인별 패키지 `user`, `course`, `enrollment`, `notification`, 각각 `controller`/`service`/`repository`/`domain`/`dto`(필요한 것만, `notification`은 컨트롤러·DTO 없음). 공통은 `global.config`, `global.security`, `global.error`, `global.common`, `global.init`, `global.health`(`GET /api/v1/health`, 로그인 없이, D-33)
+- 도메인별 패키지 `user`, `course`, `enrollment`, `notification`, 각각 `controller`/`service`/`repository`/`domain`/`dto`(필요한 것만, `notification`은 컨트롤러·DTO 없음). 공통은 `global.config`, `global.security`, `global.error`, `global.common`, `global.init`, `global.health`(`GET /api/v1/health`, 로그인 없이, D-33), `global.web`(프론트 정적 파일 서빙, D-56)
+- 정적 파일(D-56): `eduhub.web-root`(빈 값이면 꺼짐, 절대 경로만)가 있으면 `WebRootConfig`가 그 폴더를 `/**`로 서빙한다. 없는 경로는 `api/`·`mfe/` 아래면 404, 마지막 조각에 `.`이 없으면 `index.html`(SPA), 그 밖은 404. 캐시는 `**/assets/**` 실제 파일만 `immutable`, 나머지 `no-cache`. `/api` 밖 GET·HEAD는 `NonApiReadMatcher`로 공개다(`PathPatternRequestMatcher` 기반 — 원문 URI 문자열 비교는 `%61pi` 같은 인코딩으로 우회되므로 쓰지 않는다). `/api` 밖에 엔드포인트를 만들지 않는다(자동으로 공개된다)
 - 호출 방향은 controller → service → repository. `enrollment`가 `course`를 참조하므로 `course`는 `enrollment`를 참조하지 않는다. `course`의 변경이 `enrollment`에 영향을 줘야 하면 같은 트랜잭션의 동기 이벤트(`SessionUpdatedEvent`, `@EventListener` + `MANDATORY`)로만 잇는다(D-41). 커밋 뒤 리스너·`@Async`는 잠금 밖에서 실행되므로 쓰지 않는다
 - 알림(FR-09, D-42): `enrollment` → `notification` → (`user`, `course` 도메인 읽기). `notification`은 `enrollment`를 참조하지 않는다. 확정·승급하는 쪽이 같은 트랜잭션에서 `NotificationService.record`(전파 `MANDATORY`)를 직접 부른다. 대기자 승급은 `WaitlistPromoter.fillVacancies`(전파 `MANDATORY`)로만 한다. 이 메서드는 취소(FR-06)와 정원 증가(D-41, `WaitlistPromotionListener`)가 함께 쓰고, 승급 알림 기록과 비활성 대기자 취소(D-46)도 맡는다. 새 승급 경로도 회차를 잠근 트랜잭션 안에서 이 메서드를 부른다
 - 서비스 클래스에 `@Transactional(readOnly = true)`, 쓰기 메서드에만 `@Transactional`. 조회(`CourseService`)와 관리자 변경(`CourseAdminService`)을 나눈다
