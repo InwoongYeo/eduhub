@@ -5,14 +5,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 프로젝트
 
 EduHub: 사내 교육과정 조회·수강 신청 시스템 (정원 초과 시 대기자 등록). 요구사항(FR·NFR)과 결정 사항(D-xx)의 기준은 `docs/requirements.md`다.
-진행 상태 (D-19): 백엔드는 FR-01~06(과정 조회·관리, 수강 신청·대기 순번·취소와 자동 승급, 정원 증가 시 자동 승급 D-41, 승급 시 비활성 대기자 취소 D-46), FR-07(내 신청 내역 조회, D-43), FR-08(관리자 회차 명단·수료 처리, D-44), FR-09(확정·승급 알림의 DB·로그 기록, D-42)와 운영 인증용 쿠키 세션 API·CSRF(D-49)까지, 프론트엔드는 `shell`(로그인·메뉴·라우팅, D-50)이 Module Federation으로 `course-mfe`의 과정 조회·과정 관리 화면(FR-01, FR-03)·관리자 회차 명단·수료 화면(FR-08 UI, D-48)과 `enrollment-mfe`의 임직원 과정 찾기·신청·취소·내 신청 내역 화면(FR-04~07 UI, D-47)을 불러오고, 인증은 쿠키 세션(`@eduhub/common`)으로 한다. 스테이징 배포는 스테이징 PC의 자체 호스팅 러너가 백엔드 jar(D-55)와 프론트 정적 파일(백엔드가 서빙, D-56)을 각각 배포·롤백한다. 남은 후속 과제는 사용자 비활성화 기능과 확정된 비활성 사용자 처리(D-46 Q2·Q3), 운영(prod) 배포·HTTPS·런북 문서(NFR-06).
+진행 상태 (D-19): 백엔드는 FR-01~06(과정 조회·관리, 수강 신청·대기 순번·취소와 자동 승급, 정원 증가 시 자동 승급 D-41, 승급 시 비활성 대기자 취소 D-46), FR-07(내 신청 내역 조회, D-43), FR-08(관리자 회차 명단·수료 처리, D-44), FR-09(확정·승급 알림의 DB·로그 기록, D-42)와 운영 인증용 쿠키 세션 API·CSRF(D-49)까지, 프론트엔드는 `shell`(로그인·메뉴·라우팅, D-50)이 Module Federation으로 `course-mfe`의 과정 조회·과정 관리 화면(FR-01, FR-03)·관리자 회차 명단·수료 화면(FR-08 UI, D-48)과 `enrollment-mfe`의 임직원 과정 찾기·신청·취소·내 신청 내역 화면(FR-04~07 UI, D-47)을 불러오고, 인증은 쿠키 세션(`@eduhub/common`)으로 한다. 스테이징 배포는 스테이징 PC의 자체 호스팅 러너가 백엔드 jar(D-55)와 프론트 정적 파일(백엔드가 서빙, D-56)을 각각 배포·롤백하고, 절차는 런북(`docs/runbook.md`, D-59)에 있다. 남은 후속 과제는 사용자 비활성화 기능과 확정된 비활성 사용자 처리(D-46 Q2·Q3), 운영(prod) 배포·HTTPS·DB 백업, 런북의 미확인 절차 실행과 핫픽스 훈련(NFR-06).
 
 ## 디렉터리 지도
 
 - `backend/`: Spring Boot 4.1.2 / Java 21 API 서버 (Gradle Kotlin DSL). 규칙은 `backend/CLAUDE.md`
 - `frontend/`: npm workspaces. `apps/shell`(MF 호스트, 포트 3000), `apps/course-mfe`(React 18 + TS + MUI, 원격 겸 단독 실행, 포트 3001), `apps/enrollment-mfe`(임직원 신청 화면, 원격 겸 단독 실행, 포트 3002), `packages/common`(`@eduhub/common`: 세션·오류 해석), `packages/api-client`(OpenAPI 생성 클라이언트). 규칙은 `frontend/CLAUDE.md`
 - `docs/requirements.md`: 개요, 기술 스택, FR·NFR, 결정 사항
-- `docs/runbook.md`: 사람이 따라 하는 운영 절차 (지금은 스테이징 배포 승인 전 확인만, D-58)
+- `docs/runbook.md`: 사람이 따라 하는 스테이징 운영 절차(준비·배포·롤백·장애 대응·핫픽스, D-59). 배포·스크립트 동작을 바꾸면 함께 고친다
 - `docker-compose.yml`: dev 프로필용 MySQL 8.4
 - `.env.example`: 환경 변수 예시 (`.env`로 복사해 사용)
 
