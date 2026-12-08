@@ -204,7 +204,7 @@ netsh int ipv4 show excludedportrange protocol=tcp
 
 | 방법 | 절차 | 확인 |
 |---|---|---|
-| GitHub에서 | Actions → `deploy-backend` 또는 `deploy-frontend` → Run workflow → 브랜치 `main` → `rollback` 체크(직전 한 단계) 또는 `version`에 보관된 버전 입력(둘 중 하나만) → 승인(2-1 확인) | 백엔드 `rollback` 확인함(2026-12-08), `version`·프론트 미확인 |
+| GitHub에서 | Actions → `deploy-backend` 또는 `deploy-frontend` → Run workflow → 브랜치 `main` → `rollback` 체크(직전 한 단계) 또는 `version`에 보관된 버전 입력(둘 중 하나만) → 승인(2-1 확인) | 백엔드 `rollback`·프론트 `version` 확인함(2026-12-08), 백엔드 `version`·프론트 `rollback` 미확인 |
 | 스테이징 PC에서 | 3-3의 `-Rollback` 또는 `-Version` | 확인함 |
 
 - `-Rollback`은 한 단계만 간다(되돌린 뒤 `previous.version`이 빈다). 더 이전으로는 `-Version`을 쓴다. 보관된 버전은 5장 명령으로 본다
