@@ -1,6 +1,7 @@
 package com.eduhub.user.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.UUID;
 
 import com.eduhub.global.security.AuthCookies;
+import com.jayway.jsonpath.JsonPath;
 import com.eduhub.user.domain.Role;
 import com.eduhub.user.domain.User;
 import com.eduhub.user.repository.UserRepository;
@@ -88,6 +90,38 @@ class AuthControllerTest {
 				.contains("Max-Age=3600");
 		assertThat(result.getResponse().getContentAsString()).doesNotContain(tokenOf(result));
 		assertThat(result.getResponse().getCookie("XSRF-TOKEN")).isNotNull();
+	}
+
+	@Test
+	void 로그인에_지원하지_않는_요청_형식이면_415_G006이다() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/login")
+						.contentType(MediaType.TEXT_PLAIN)
+						.content("hello"))
+				.andExpect(status().isUnsupportedMediaType())
+				.andExpect(jsonPath("$.code").value("G006"));
+	}
+
+	@Test
+	void 지원하지_않는_요청_방식이면_405_G005다() throws Exception {
+		String body = mockMvc.perform(post("/api/v1/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(credentials(employeeEmail, employeePassword)))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		String token = JsonPath.read(body, "$.accessToken");
+
+		mockMvc.perform(delete("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isMethodNotAllowed())
+				.andExpect(jsonPath("$.code").value("G005"));
+	}
+
+	@Test
+	void 비밀번호가_72자를_넘으면_400_G001이다() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(credentials(employeeEmail, "a".repeat(73))))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("G001"));
 	}
 
 	@Test

@@ -12,6 +12,8 @@ public enum ErrorCode {
 	UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "G002", "로그인이 필요합니다."),
 	FORBIDDEN(HttpStatus.FORBIDDEN, "G003", "접근 권한이 없습니다."),
 	RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "G004", "요청한 경로를 찾을 수 없습니다."),
+	METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "G005", "지원하지 않는 요청 방식입니다."),
+	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "G006", "지원하지 않는 요청 형식입니다."),
 	INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "G999", "서버 오류가 발생했습니다."),
 
 	// 인증

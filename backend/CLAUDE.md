@@ -23,7 +23,7 @@ Spring Boot 4.1.2 · Java 21 · Gradle Kotlin DSL. 기본 패키지는 `com.eduh
 - 알림(FR-09, D-42): `enrollment` → `notification` → (`user`, `course` 도메인 읽기). `notification`은 `enrollment`를 참조하지 않는다. 확정·승급하는 쪽이 같은 트랜잭션에서 `NotificationService.record`(전파 `MANDATORY`)를 직접 부른다. 대기자 승급은 `WaitlistPromoter.fillVacancies`(전파 `MANDATORY`)로만 한다. 이 메서드는 취소(FR-06)와 정원 증가(D-41, `WaitlistPromotionListener`)가 함께 쓰고, 승급 알림 기록과 비활성 대기자 취소(D-46)도 맡는다. 새 승급 경로도 회차를 잠근 트랜잭션 안에서 이 메서드를 부른다
 - 서비스 클래스에 `@Transactional(readOnly = true)`, 쓰기 메서드에만 `@Transactional`. 조회(`CourseService`)와 관리자 변경(`CourseAdminService`)을 나눈다
 - 목록 API는 `Pageable`을 받아 `PageResponse.from(page)`로 반환 (기본 10, 최대 100). 예외: 내 신청 내역 `GET /api/v1/me/enrollments`는 SQL 1개 조건 때문에 페이지 없이 전체 목록 (D-43), 회차 명단 `GET /api/v1/admin/sessions/{id}/roster`도 정원 + 대기자로 크기가 제한돼 전체 목록 (D-44)
-- 오류는 `BusinessException(ErrorCode.X)`로 던지고, 새 오류는 `ErrorCode`에 추가한다(접두어: 공통 `G`, 인증 `A`, 과정·회차 `C`, 수강 신청 `E`). `GlobalExceptionHandler`와 `SecurityConfig`가 `{code, message, timestamp}`로 응답한다
+- 오류는 `BusinessException(ErrorCode.X)`로 던지고, 새 오류는 `ErrorCode`에 추가한다(접두어: 공통 `G`, 인증 `A`, 과정·회차 `C`, 수강 신청 `E`). 클라이언트 오류(405 G005, 415 G006, 파라미터 제약·정렬 속성 400 G001)는 500으로 새지 않게 처리기를 둔다. 과정 목록 정렬은 `CourseController.SORTABLE`에 있는 속성만 (D-66). `GlobalExceptionHandler`와 `SecurityConfig`가 `{code, message, timestamp}`로 응답한다
 
 ## JPA 규칙
 

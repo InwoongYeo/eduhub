@@ -74,6 +74,40 @@ class CourseControllerTest {
 	}
 
 	@Test
+	void 허용하지_않은_정렬_속성은_400_G001이다() throws Exception {
+		mockMvc.perform(get("/api/v1/courses").param("sort", "description,asc"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("G001"));
+		mockMvc.perform(get("/api/v1/courses").param("sort", "password"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("G001"));
+	}
+
+	@Test
+	void 허용한_정렬_속성으로는_정렬된다() throws Exception {
+		mockMvc.perform(get("/api/v1/courses").param("sort", "title,asc"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalElements").value(3));
+	}
+
+	@Test
+	void 검색어가_100자를_넘으면_400_G001이다() throws Exception {
+		mockMvc.perform(get("/api/v1/courses").param("keyword", "가".repeat(101)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("G001"));
+	}
+
+	@Test
+	void 검색어의_퍼센트와_밑줄은_와일드카드가_아니라_글자로_찾는다() throws Exception {
+		mockMvc.perform(get("/api/v1/courses").param("keyword", "%"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalElements").value(0));
+		mockMvc.perform(get("/api/v1/courses").param("keyword", "_"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalElements").value(0));
+	}
+
+	@Test
 	void 잘못된_상태_값은_400_G001이다() throws Exception {
 		mockMvc.perform(get("/api/v1/courses").param("status", "WRONG"))
 				.andExpect(status().isBadRequest())

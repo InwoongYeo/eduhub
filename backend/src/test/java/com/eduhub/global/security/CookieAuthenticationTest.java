@@ -84,6 +84,25 @@ class CookieAuthenticationTest {
 	}
 
 	@Test
+	void 발급자가_다른_토큰은_같은_키로_서명돼도_401_G002다() throws Exception {
+		Instant now = Instant.now();
+		JwtClaimsSet claims = JwtClaimsSet.builder()
+				.issuer("other-system")
+				.subject("1")
+				.issuedAt(now)
+				.expiresAt(now.plus(Duration.ofHours(1)))
+				.claim(JwtTokenProvider.ROLE_CLAIM, "EMPLOYEE")
+				.build();
+		String foreign = jwtEncoder.encode(
+				JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+
+		mockMvc.perform(get("/api/v1/me/enrollments")
+						.cookie(new Cookie(AuthCookies.ACCESS_TOKEN, foreign)))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("G002"));
+	}
+
+	@Test
 	void 위조된_쿠키가_있어도_과정_목록은_로그인_없이_200이다() throws Exception {
 		mockMvc.perform(get("/api/v1/courses")
 						.cookie(new Cookie(AuthCookies.ACCESS_TOKEN, "forged.token.value")))

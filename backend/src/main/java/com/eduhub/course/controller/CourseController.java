@@ -11,6 +11,11 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.Set;
+
+import com.eduhub.global.error.BusinessException;
+import com.eduhub.global.error.ErrorCode;
+import jakarta.validation.constraints.Size;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -29,6 +34,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/courses")
 public class CourseController {
 
+	/** 정렬할 수 있는 속성. 그 밖의 속성은 400 G001이다 (NFR-03, D-66). */
+	static final Set<String> SORTABLE = Set.of("id", "title", "category", "status");
+
 	private final CourseService courseService;
 
 	public CourseController(CourseService courseService) {
@@ -38,10 +46,13 @@ public class CourseController {
 	@Operation(summary = "과정 목록 조회", description = "제목(keyword, 부분 일치)·분류(category, 정확히 일치), 상태(status, OPEN·CLOSED, 생략하면 전체)로 검색하고 페이지 단위로 조회한다 (page는 0부터)")
 	@GetMapping
 	public PageResponse<CourseSummaryResponse> getCourses(
-			@RequestParam(required = false) String keyword,
-			@RequestParam(required = false) String category,
+			@RequestParam(required = false) @Size(max = 100) String keyword,
+			@RequestParam(required = false) @Size(max = 50) String category,
 			@RequestParam(required = false) CourseStatus status,
 			@ParameterObject @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
+		if (pageable.getSort().stream().anyMatch(order -> !SORTABLE.contains(order.getProperty()))) {
+			throw new BusinessException(ErrorCode.INVALID_INPUT);
+		}
 		return PageResponse.from(courseService.getCourses(keyword, category, status, pageable));
 	}
 
