@@ -22,6 +22,9 @@
 #
 # If <HealthUrl> does not answer 200 after the swap, the previous jar and previous config are restored
 # and the script exits 1. A new jar (-Jar) that failed is removed from releases so it cannot be picked later.
+# The same restore runs when the swap itself fails after the task was stopped (config write, jar copy,
+# task start, D-64); that jar was never started, so it stays in releases. Input and environment checks
+# fail before the task is stopped and leave the running backend alone.
 #
 # Keep this file ASCII only (Windows PowerShell 5.1 reads BOM-less UTF-8 as the ANSI code page).
 
@@ -160,27 +163,77 @@ if ($target -eq $oldVersion -and $PSCmdlet.ParameterSetName -ne 'Jar') { Fail "$
 
 Write-Step "current: $(if ($oldVersion) { $oldVersion } else { '(none)' }) -> target: $target ($($PSCmdlet.ParameterSetName))"
 
+# ---------------------------------------------------------------- recovery (used by the swap and the health check)
+# What this run changed, so a failure restores only that (a .prev left by an older deploy must not win)
+$configBackedUp = $false   # .prev now holds the config this run replaces
+$configTouched = $false    # config\application.properties may differ from before this run
+$jarTouched = $false       # current.jar may differ from before this run
+$oldJar = if ($oldVersion) { Join-Path $releases "$oldVersion.jar" } else { '' }
+
+# Stops the task, puts back the previous config and jar, starts it again and always ends with Fail.
+# $failure starts the ERROR line ("deploy of <target> failed ..."); the outcome is appended to it.
+function Restore-Previous([string]$failure, [bool]$dropRelease) {
+    try {
+        $canRestart = $oldVersion -and ((-not $jarTouched) -or (Test-Path -LiteralPath $oldJar))
+        Stop-Backend
+        if ($dropRelease) {
+            # a new build that failed is not kept, so -Version cannot pick it later
+            Write-Step "removing failed release $target.jar"
+            Remove-Item -LiteralPath $targetJar -Force
+        }
+        if (-not $canRestart) { Fail "$failure; no previous release to restore; the task is stopped. See $Root\logs\backend.log" }
+        if ($configTouched) {
+            if ($configBackedUp) { Copy-Item -LiteralPath $configPrev -Destination $configFile -Force }
+            elseif (Test-Path -LiteralPath $configFile) { Remove-Item -LiteralPath $configFile -Force }
+            Write-Step 'restored previous config'
+        }
+        if ($jarTouched) { Copy-Item -LiteralPath $oldJar -Destination $currentJar -Force }
+        # version files were not touched, so current/previous still describe the restored state
+        Start-Backend
+    } catch {
+        Fail "$failure; restoring $oldVersion failed too ($($_.Exception.Message)); the task may be stopped. See $Root\logs\backend.log"
+    }
+    if (Wait-Health $true $HealthTimeoutSec) {
+        Fail "$failure; restored $oldVersion (healthy). See $Root\logs\backend.log"
+    }
+    Fail "$failure and $oldVersion did not come back either. See $Root\logs\backend.log"
+}
+
 # ---------------------------------------------------------------- swap
+# Failures before this point leave the running backend alone; from here on the task is stopped,
+# so any failure (config write, jar copy, task start) restores the previous state.
 Stop-Backend
 
 $hadConfig = Test-Path -LiteralPath $configFile
-if ($writeConfig) {
-    if ($hadConfig) { Copy-Item -LiteralPath $configFile -Destination $configPrev -Force }
-    $lines = @(
-        '# Written by scripts/deploy-backend.ps1 from the staging environment secrets. Do not edit by hand.',
-        "spring.datasource.url=$(ConvertTo-PropertyValue $env:DB_URL)",
-        "spring.datasource.username=$(ConvertTo-PropertyValue $env:DB_USERNAME)",
-        "spring.datasource.password=$(ConvertTo-PropertyValue $env:DB_PASSWORD)",
-        "eduhub.jwt.secret=$(ConvertTo-PropertyValue $env:EDUHUB_JWT_SECRET)"
-    )
-    if ($env:EDUHUB_WEB_ROOT) { $lines += "eduhub.web-root=$(ConvertTo-PropertyValue $env:EDUHUB_WEB_ROOT)" }
-    if ($env:SERVER_PORT) { $lines += "server.port=$env:SERVER_PORT" }
-    Write-Text $configFile (($lines -join "`n") + "`n")
-    Write-Step 'wrote config\application.properties from secrets'
-}
+try {
+    if ($writeConfig) {
+        if ($hadConfig) {
+            Copy-Item -LiteralPath $configFile -Destination $configPrev -Force
+            $configBackedUp = $true
+        }
+        $lines = @(
+            '# Written by scripts/deploy-backend.ps1 from the staging environment secrets. Do not edit by hand.',
+            "spring.datasource.url=$(ConvertTo-PropertyValue $env:DB_URL)",
+            "spring.datasource.username=$(ConvertTo-PropertyValue $env:DB_USERNAME)",
+            "spring.datasource.password=$(ConvertTo-PropertyValue $env:DB_PASSWORD)",
+            "eduhub.jwt.secret=$(ConvertTo-PropertyValue $env:EDUHUB_JWT_SECRET)"
+        )
+        if ($env:EDUHUB_WEB_ROOT) { $lines += "eduhub.web-root=$(ConvertTo-PropertyValue $env:EDUHUB_WEB_ROOT)" }
+        if ($env:SERVER_PORT) { $lines += "server.port=$env:SERVER_PORT" }
+        $configTouched = $true
+        Write-Text $configFile (($lines -join "`n") + "`n")
+        Write-Step 'wrote config\application.properties from secrets'
+    }
 
-Copy-Item -LiteralPath $targetJar -Destination $currentJar -Force
-Start-Backend
+    $jarTouched = $true
+    Copy-Item -LiteralPath $targetJar -Destination $currentJar -Force
+    Start-Backend
+} catch {
+    # the new jar was never started, so it stays in releases (it can be deployed with -Version once fixed)
+    $swapError = $_.Exception.Message
+    Write-Host "[deploy] swap to $target failed after the task was stopped: $swapError; restoring the previous state" -ForegroundColor Yellow
+    Restore-Previous "deploy of $target failed before it was started ($swapError)" $false
+}
 
 if (Wait-Health $true $HealthTimeoutSec) {
     Write-Text $currentVersionFile $target
@@ -205,29 +258,4 @@ if (Wait-Health $true $HealthTimeoutSec) {
 Write-Host "[deploy] $target did not become healthy within $HealthTimeoutSec s; restoring the previous state" -ForegroundColor Yellow
 # a new build that failed is not kept, so -Version cannot pick it later
 $dropFailed = ($PSCmdlet.ParameterSetName -eq 'Jar' -and $target -ne $oldVersion -and $target -ne $oldPrevious)
-function Remove-FailedRelease {
-    if ($dropFailed) {
-        Write-Step "removing failed release $target.jar"
-        Remove-Item -LiteralPath $targetJar -Force
-    }
-}
-$oldJar = if ($oldVersion) { Join-Path $releases "$oldVersion.jar" } else { '' }
-if (-not $oldJar -or -not (Test-Path -LiteralPath $oldJar)) {
-    Stop-Backend
-    Remove-FailedRelease
-    Fail "no previous release to restore; the task is stopped. See $Root\logs\backend.log"
-}
-Stop-Backend
-Remove-FailedRelease
-Copy-Item -LiteralPath $oldJar -Destination $currentJar -Force
-if ($writeConfig) {
-    if ($hadConfig) { Copy-Item -LiteralPath $configPrev -Destination $configFile -Force }
-    else { Remove-Item -LiteralPath $configFile -Force }
-    Write-Step 'restored previous config'
-}
-# version files were not touched, so current/previous still describe the restored state
-Start-Backend
-if (Wait-Health $true $HealthTimeoutSec) {
-    Fail "deploy of $target failed; restored $oldVersion (healthy). See $Root\logs\backend.log"
-}
-Fail "deploy of $target failed and $oldVersion did not come back either. See $Root\logs\backend.log"
+Restore-Previous "deploy of $target failed" $dropFailed

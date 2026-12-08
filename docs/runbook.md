@@ -60,8 +60,9 @@ $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create
 2. 빌드 잡(ubuntu)이 끝나면 deploy 잡이 `staging` 승인을 기다린다(Pending). **승인 전에 2-1을 확인한다**
 3. Actions의 실행 화면 → Review deployments → `staging` 체크 → Approve
 4. deploy 잡이 끝나면 4장 확인을 한다. 잡이 실패했으면 Deploy 단계 로그의 마지막 `ERROR` 줄을 본다
-   - `restored <버전> (healthy)`: 스크립트가 직전 버전으로 되돌렸다. 서비스는 직전 버전으로 돌고 있다
-   - `no previous release`(첫 배포 실패), `did not come back either`(되돌린 버전도 안 뜸), `could not be restored`(정션 복구 실패): **아무것도 서빙되지 않을 수 있다**. 5장으로 상태를 보고 7장·6장으로 간다
+   - `restored <버전> (healthy)`: 스크립트가 직전 버전으로 되돌렸다. 서비스는 직전 버전으로 돌고 있다. 백엔드에서 `failed before it was started (<원인>)`가 붙어 있으면 새 jar를 띄우기도 전에(작업을 멈춘 뒤 config 쓰기·jar 복사·작업 시작 중) 실패한 것이다(D-64). 괄호 안 원인을 7장에서 찾아 고친 뒤 다시 배포한다. 새 jar는 띄운 적이 없어 `releases`에 남아 있으니 `-Version`(수동 실행은 `version` 입력)으로 다시 배포할 수 있다
+   - `no previous release`(첫 배포 실패), `did not come back either`(되돌린 버전도 안 뜸), `restoring <버전> failed too`(백엔드 되돌리기 중 오류), `could not be restored`(정션 복구 실패): **아무것도 서빙되지 않을 수 있다**. 5장으로 상태를 보고 7장·6장으로 간다
+   - 작업을 멈추기 전의 입력·환경 검사 실패(`secrets are partly set`, `jar not found`, `is already the current version` 등)는 서비스를 건드리지 않는다. 떠 있던 버전이 그대로 돈다
    - Deploy 단계는 통과하고 `Smoke test` 단계만 실패: 롤백하지 않은 상태다. 새 버전이 서빙 중이니 4장으로 확인하고 필요하면 6장으로 되돌린다
 
 ### 2-1. 승인 전 확인 (D-58)
@@ -231,7 +232,8 @@ netsh int ipv4 show excludedportrange protocol=tcp
 | Deploy 단계가 `PSSecurityException` / `UnauthorizedAccess`로 실패(로그에 `_temp\<guid>.ps1 cannot be loaded`) | 러너 계정의 PowerShell 실행 정책이 러너가 만든 단계 스크립트를 막음 | deploy 잡의 기본 shell이 `-ExecutionPolicy Bypass`로 그 프로세스만 푼다(D-62). 옛 커밋의 실행(Re-run 포함)이면 이 설정이 없으므로 최신 `main`에서 Run workflow로 실행(입력은 6장) |
 | 대기 중이던 배포가 Cancelled | 같은 그룹에 세 번째 실행이 옴. 또는 승인 대기 중인 다른 실행(옛 실행의 Re-run 등)이 그룹을 쥠(`Canceling since a higher priority waiting request for deploy-staging exists`) | 대기 중인 실행이 원하는 실행인지 확인. 옛 실행이면 취소하고 `main`에서 Run workflow로 다시 실행 |
 | 수동 실행이 `set rollback, or a version like eduhub-<12 hex digits>`(백엔드)·`web-<12 hex digits>`(프론트)로 실패 | Run workflow에서 입력 없이 실행. 수동 실행은 build 잡을 건너뛰어 새로 빌드하지 않고 PC에 보관된 버전으로 바꾸기만 한다 | `version`에 보관된 버전(5장 `releases` 목록, 현재 버전 제외)을 넣거나 `rollback` 체크. 최신 코드를 올리려면 `backend/**`·`frontend/**`를 바꾼 PR을 병합한다 |
-| 백엔드 배포가 `Copy-Item : Access to the path '...\config\application.properties.prev' is denied`로 실패 | 러너 계정에 `config` 쓰기 권한이 없음. D-63 이전 1-3 스크립트는 러너와 작업 계정이 같은 NETWORK SERVICE일 때 `config`에 읽기만 남겼다 | 최신 `main`에서 1-3을 다시 실행(관리자 창). 그 전에 급하면 관리자 창에서 `icacls D:\eduhub-staging\backend\config /grant "*S-1-5-20:(OI)(CI)M"`. 스크립트는 작업을 멈춘 뒤 실패했을 수 있으니 4장으로 백엔드가 떠 있는지 확인하고, 안 떠 있으면 관리자 창에서 `Start-ScheduledTask EduHubBackend` |
+| 백엔드 배포가 `failed before it was started (Access to the path '...\config\application.properties.prev' is denied ...)`로 실패(D-64 이전 스크립트는 `Copy-Item : Access to the path ... is denied`) | 러너 계정에 `config` 쓰기 권한이 없음. D-63 이전 1-3 스크립트는 러너와 작업 계정이 같은 NETWORK SERVICE일 때 `config`에 읽기만 남겼다 | 최신 `main`에서 1-3을 다시 실행(관리자 창). 그 전에 급하면 관리자 창에서 `icacls D:\eduhub-staging\backend\config /grant "*S-1-5-20:(OI)(CI)M"`. 끝이 `restored <버전> (healthy)`면 스크립트가 직전 버전을 다시 띄웠다(D-64). 그 밖의 끝(D-64 이전 스크립트 포함)이면 4장으로 백엔드가 떠 있는지 확인하고, 안 떠 있으면 관리자 창에서 `Start-ScheduledTask EduHubBackend` |
+| 백엔드 배포가 `failed before it was started (<원인>)`로 실패(위 행 외의 원인) | 작업을 멈춘 뒤 새 jar를 띄우기 전 단계(config 쓰기, `current.jar` 복사, 작업 시작) 실패. 예: `current.jar`를 다른 프로세스가 잡고 있음, 러너 계정에 작업 시작 권한이 없음, 디스크 부족 | 끝이 `restored <버전> (healthy)`면 직전 버전이 돌고 있다. 원인을 고친 뒤 다시 배포한다(새 jar는 `releases`에 남아 있어 `-Version`으로 가능). 끝이 `restoring <버전> failed too`나 `did not come back either`면 같은 원인이 되돌리기도 막은 것이니 원인을 고치고 관리자 창에서 `Start-ScheduledTask EduHubBackend` 후 4장으로 확인 |
 | 프론트 배포가 `another deploy-frontend run is in progress (web\.lock is held)`로 바로 실패 | 다른 프론트 배포가 잠금을 쥐고 있음 | 다른 실행이 끝난 뒤 다시 실행 |
 | 프론트 배포가 `release web-… already exists; it is not overwritten`으로 실패 | 같은 버전 zip을 다시 `-Zip`으로 배포 | 이미 보관돼 있으니 `-Version web-…`으로 배포 |
 | 배포 잡 실패 뒤 화면이 전혀 안 나옴 | 첫 배포 실패 또는 복구 실패(2장 4번의 `ERROR` 줄) | 5장으로 상태 확인, 보관본이 있으면 `-Version`으로 배포 |
