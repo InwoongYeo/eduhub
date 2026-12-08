@@ -30,9 +30,9 @@
 |---|---|---|
 | 1-1 | JDK 21 설치, `java -version` | 확인함 |
 | 1-2 | DB 준비. 지금 스테이징은 이 PC의 docker-compose MySQL을 쓴다: 저장소 루트에서 `docker compose up -d`. Docker Desktop은 보통 **사용자가 로그인해야** 켜지므로 재부팅 뒤에는 5-1을 따른다 | 확인함 |
-| 1-3 | 관리자 창, 저장소 루트에서 `.\scripts\register-backend-task.ps1 -Root D:\eduhub-staging\backend` (다시 실행해도 안전, 작업은 시작하지 않음) | 확인함 |
+| 1-3 | 관리자 창, 저장소 루트에서 `.\scripts\register-backend-task.ps1 -Root D:\eduhub-staging\backend` (다시 실행해도 안전, 작업은 시작하지 않음). D-63 이전에 실행했으면 러너가 `config`에 쓰지 못하므로 다시 실행한다 | 확인함(러너 권한은 미확인, D-63) |
 | 1-4 | 자체 호스팅 러너 등록 (아래) | 미확인 |
-| 1-5 | GitHub Settings → Environments → `staging`: 필수 검토자, 비밀 `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`·`EDUHUB_JWT_SECRET`, 변수 `BACKEND_ROOT`·`APP_URL`·`SERVER_PORT`·`EDUHUB_WEB_ROOT=<Root>\web\current`. `EDUHUB_JWT_SECRET`은 32바이트 이상 임의 값(아래 명령) | 일부 확인(환경·필수 검토자는 #36 실행이 승인 대기까지 감) |
+| 1-5 | GitHub Settings → Environments → `staging`: 필수 검토자, 비밀 `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`·`EDUHUB_JWT_SECRET`, 변수 `BACKEND_ROOT`·`APP_URL`·`SERVER_PORT`·`EDUHUB_WEB_ROOT=<Root>\web\current`. `EDUHUB_JWT_SECRET`은 32바이트 이상 임의 값(아래 명령) | 확인함(필수 검토자·`main` 배포 브랜치 제한 2026-12-08, 승인 뒤 실행됨) |
 | 1-6 | 첫 백엔드 배포(3장 또는 2장). **비밀과 `EDUHUB_WEB_ROOT`를 함께** 줘야 정적 파일 서빙이 켜진다 | 확인함 |
 | 1-7 | 첫 프론트 배포(3장 또는 2장) | 확인함 |
 
@@ -228,9 +228,10 @@ netsh int ipv4 show excludedportrange protocol=tcp
 | `http://<IP>:9080`에서 로그인이 안 됨 | staging 쿠키 `Secure` | 스테이징 PC의 `http://localhost:9080`에서 로그인(HTTPS는 9장) |
 | deploy 잡이 승인 뒤에도 Queued | 러너 Offline, 또는 러너 라벨에 `eduhub-staging`이 없음 | 2-1의 1번. 라벨은 Settings → Actions → Runners → 러너 → Labels에서 추가 |
 | deploy 잡이 승인 없이 바로 시작됨 | `staging` 환경에 필수 검토자가 없음 | Settings → Environments → `staging` → Required reviewers 설정(1-5) |
-| Deploy 단계가 `PSSecurityException` / `UnauthorizedAccess`로 실패(로그에 `_temp\<guid>.ps1 cannot be loaded`) | 러너 계정의 PowerShell 실행 정책이 러너가 만든 단계 스크립트를 막음 | deploy 잡의 기본 shell이 `-ExecutionPolicy Bypass`로 그 프로세스만 푼다(D-62). 옛 커밋의 실행(Re-run 포함)이면 이 설정이 없으므로 최신 `main`에서 Run workflow로 실행 |
+| Deploy 단계가 `PSSecurityException` / `UnauthorizedAccess`로 실패(로그에 `_temp\<guid>.ps1 cannot be loaded`) | 러너 계정의 PowerShell 실행 정책이 러너가 만든 단계 스크립트를 막음 | deploy 잡의 기본 shell이 `-ExecutionPolicy Bypass`로 그 프로세스만 푼다(D-62). 옛 커밋의 실행(Re-run 포함)이면 이 설정이 없으므로 최신 `main`에서 Run workflow로 실행(입력은 6장) |
 | 대기 중이던 배포가 Cancelled | 같은 그룹에 세 번째 실행이 옴. 또는 승인 대기 중인 다른 실행(옛 실행의 Re-run 등)이 그룹을 쥠(`Canceling since a higher priority waiting request for deploy-staging exists`) | 대기 중인 실행이 원하는 실행인지 확인. 옛 실행이면 취소하고 `main`에서 Run workflow로 다시 실행 |
-| deploy-frontend 수동 실행이 `set rollback, or a version like web-<12 hex digits>`로 실패 | Run workflow에서 입력 없이 실행 | `version`에 `web-<SHA12>`를 넣거나 `rollback` 체크 |
+| 수동 실행이 `set rollback, or a version like eduhub-<12 hex digits>`(백엔드)·`web-<12 hex digits>`(프론트)로 실패 | Run workflow에서 입력 없이 실행. 수동 실행은 build 잡을 건너뛰어 새로 빌드하지 않고 PC에 보관된 버전으로 바꾸기만 한다 | `version`에 보관된 버전(5장 `releases` 목록, 현재 버전 제외)을 넣거나 `rollback` 체크. 최신 코드를 올리려면 `backend/**`·`frontend/**`를 바꾼 PR을 병합한다 |
+| 백엔드 배포가 `Copy-Item : Access to the path '...\config\application.properties.prev' is denied`로 실패 | 러너 계정에 `config` 쓰기 권한이 없음. D-63 이전 1-3 스크립트는 러너와 작업 계정이 같은 NETWORK SERVICE일 때 `config`에 읽기만 남겼다 | 최신 `main`에서 1-3을 다시 실행(관리자 창). 그 전에 급하면 관리자 창에서 `icacls D:\eduhub-staging\backend\config /grant "*S-1-5-20:(OI)(CI)M"`. 스크립트는 작업을 멈춘 뒤 실패했을 수 있으니 4장으로 백엔드가 떠 있는지 확인하고, 안 떠 있으면 관리자 창에서 `Start-ScheduledTask EduHubBackend` |
 | 프론트 배포가 `another deploy-frontend run is in progress (web\.lock is held)`로 바로 실패 | 다른 프론트 배포가 잠금을 쥐고 있음 | 다른 실행이 끝난 뒤 다시 실행 |
 | 프론트 배포가 `release web-… already exists; it is not overwritten`으로 실패 | 같은 버전 zip을 다시 `-Zip`으로 배포 | 이미 보관돼 있으니 `-Version web-…`으로 배포 |
 | 배포 잡 실패 뒤 화면이 전혀 안 나옴 | 첫 배포 실패 또는 복구 실패(2장 4번의 `ERROR` 줄) | 5장으로 상태 확인, 보관본이 있으면 `-Version`으로 배포 |
