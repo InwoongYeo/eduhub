@@ -226,7 +226,9 @@ netsh int ipv4 show excludedportrange protocol=tcp
 | 프론트 첫 배포가 확인 단계에서 실패, `/courses` 404 | 백엔드가 `eduhub.web-root` 없이 떠 있음(비밀 없이 배포해서 설정이 안 써짐) | 3-2로 비밀과 `EDUHUB_WEB_ROOT`를 함께 주고 백엔드 재배포 후 프론트 배포. 로그에 `eduhub.web-root 폴더가 없습니다` 경고가 보이면 서빙은 켜진 상태 |
 | 화면 일부 "화면을 불러오지 못했습니다" | 원격 `remoteEntry.js`가 없거나 404 | `/mfe/course/remoteEntry.js`·`/mfe/enrollment/remoteEntry.js` 확인, 직전 프론트로 롤백 |
 | `http://<IP>:9080`에서 로그인이 안 됨 | staging 쿠키 `Secure` | 스테이징 PC의 `http://localhost:9080`에서 로그인(HTTPS는 9장) |
-| deploy 잡이 승인 뒤에도 Queued | 러너 Offline | 2-1의 1번 |
+| deploy 잡이 승인 뒤에도 Queued | 러너 Offline, 또는 러너 라벨에 `eduhub-staging`이 없음 | 2-1의 1번. 라벨은 Settings → Actions → Runners → 러너 → Labels에서 추가 |
+| deploy 잡이 승인 없이 바로 시작됨 | `staging` 환경에 필수 검토자가 없음 | Settings → Environments → `staging` → Required reviewers 설정(1-5) |
+| Deploy 단계가 `PSSecurityException` / `UnauthorizedAccess`로 실패 | 러너 계정의 PowerShell 실행 정책이 스크립트를 막음 | 워크플로가 그 프로세스에서만 `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`를 한다(D-61). 이 줄이 빠진 옛 커밋의 실행이면 최신 `main`에서 다시 실행 |
 | 대기 중이던 배포가 Cancelled | 같은 그룹에 세 번째 실행이 옴 | Re-run |
 | 프론트 배포가 `another deploy-frontend run is in progress (web\.lock is held)`로 바로 실패 | 다른 프론트 배포가 잠금을 쥐고 있음 | 다른 실행이 끝난 뒤 다시 실행 |
 | 프론트 배포가 `release web-… already exists; it is not overwritten`으로 실패 | 같은 버전 zip을 다시 `-Zip`으로 배포 | 이미 보관돼 있으니 `-Version web-…`으로 배포 |
