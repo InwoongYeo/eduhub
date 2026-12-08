@@ -36,7 +36,11 @@ public class CourseService {
 		this.courseSessionRepository = courseSessionRepository;
 	}
 
-	/** FR-01: 제목·분류·상태로 검색, 페이지 단위. 쿼리 3번(목록, 전체 개수, 회차 수 집계) */
+	/**
+	 * FR-01: 제목·분류·상태로 검색, 페이지 단위. 쿼리 최대 3번(목록, 전체 개수, 회차 수 집계). 첫 페이지나 마지막 페이지의 결과가
+	 * size보다 적으면 Spring Data가 전체 개수를, 결과가 없으면 회차 수 집계를 생략한다. 회귀는 CourseListQueryCountTest·
+	 * CourseListPerformanceTest가 막는다 (NFR-02)
+	 */
 	public Page<CourseSummaryResponse> getCourses(String keyword, String category, CourseStatus status, Pageable pageable) {
 		Page<Course> courses = courseRepository.findAll(CourseSpecifications.search(keyword, category, status), pageable);
 		List<Long> ids = courses.map(Course::getId).getContent();

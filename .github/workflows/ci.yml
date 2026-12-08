@@ -1,5 +1,5 @@
 # .github/workflows/ci.yml — PR과 main push마다 백엔드·프론트를 검증한다 (NFR-05, D-51)
-# 로컬에서 같은 검사: backend/ ./gradlew spotlessCheck test jacocoTestCoverageVerification
+# 로컬에서 같은 검사: backend/ ./gradlew spotlessCheck test jacocoTestCoverageVerification && ./gradlew performanceTest
 #                    frontend/ npm ci && npm run generate:api && npm run lint && npm test -- --ci && npm run build
 name: CI
 on:
@@ -32,6 +32,16 @@ jobs:
       # Testcontainers(MySQL) 동시성 테스트는 러너에 기본 설치된 Docker를 쓴다
       - name: Format, test, service coverage >= 70%
         run: ./gradlew spotlessCheck test jacocoTestCoverageVerification
+      # 과정 목록 1만 건 성능 검증: MySQL(Testcontainers)에서 시나리오마다 p95 <= 300ms, SQL <= 3개 (NFR-02, D-65)
+      - name: NFR-02 performance (course list, 10k rows)
+        run: ./gradlew performanceTest
+      # 통과해도 러너의 측정값(p50·p95·max, SQL 수, EXPLAIN)을 실행 화면의 Summary에 남겨 여유를 추적한다
+      - name: NFR-02 report to job summary
+        if: always()
+        run: |
+          if [ -f build/reports/performance/nfr-02.md ]; then
+            cat build/reports/performance/nfr-02.md >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Upload test and coverage reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -40,6 +50,8 @@ jobs:
           path: |
             backend/build/reports/tests/test/
             backend/build/reports/jacoco/test/html/
+            backend/build/reports/tests/performanceTest/
+            backend/build/reports/performance/
           retention-days: 7
 
   frontend:
