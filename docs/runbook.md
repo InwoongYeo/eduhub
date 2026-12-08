@@ -30,8 +30,8 @@
 |---|---|---|
 | 1-1 | JDK 21 설치, `java -version` | 확인함 |
 | 1-2 | DB 준비. 지금 스테이징은 이 PC의 docker-compose MySQL을 쓴다: 저장소 루트에서 `docker compose up -d`. Docker Desktop은 보통 **사용자가 로그인해야** 켜지므로 재부팅 뒤에는 5-1을 따른다 | 확인함 |
-| 1-3 | 관리자 창, 저장소 루트에서 `.\scripts\register-backend-task.ps1 -Root D:\eduhub-staging\backend` (다시 실행해도 안전, 작업은 시작하지 않음). D-63 이전에 실행했으면 러너가 `config`에 쓰지 못하므로 다시 실행한다 | 확인함(러너 권한은 미확인, D-63) |
-| 1-4 | 자체 호스팅 러너 등록 (아래) | 미확인 |
+| 1-3 | 관리자 창, 저장소 루트에서 `.\scripts\register-backend-task.ps1 -Root D:\eduhub-staging\backend` (다시 실행해도 안전, 작업은 시작하지 않음). D-63 이전에 실행했으면 러너가 `config`에 쓰지 못하므로 다시 실행한다 | 확인함(러너 권한 포함, 2026-12-08 러너 rollback 성공, D-63) |
+| 1-4 | 자체 호스팅 러너 등록 (아래) | 확인함(NETWORK SERVICE 서비스, 2026-12-08 러너로 배포 성공) |
 | 1-5 | GitHub Settings → Environments → `staging`: 필수 검토자, 비밀 `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`·`EDUHUB_JWT_SECRET`, 변수 `BACKEND_ROOT`·`APP_URL`·`SERVER_PORT`·`EDUHUB_WEB_ROOT=<Root>\web\current`. `EDUHUB_JWT_SECRET`은 32바이트 이상 임의 값(아래 명령) | 확인함(필수 검토자·`main` 배포 브랜치 제한 2026-12-08, 승인 뒤 실행됨) |
 | 1-6 | 첫 백엔드 배포(3장 또는 2장). **비밀과 `EDUHUB_WEB_ROOT`를 함께** 줘야 정적 파일 서빙이 켜진다 | 확인함 |
 | 1-7 | 첫 프론트 배포(3장 또는 2장) | 확인함 |
@@ -203,7 +203,7 @@ netsh int ipv4 show excludedportrange protocol=tcp
 
 | 방법 | 절차 | 확인 |
 |---|---|---|
-| GitHub에서 | Actions → `deploy-backend` 또는 `deploy-frontend` → Run workflow → 브랜치 `main` → `rollback` 체크(직전 한 단계) 또는 `version`에 보관된 버전 입력(둘 중 하나만) → 승인(2-1 확인) | 미확인 |
+| GitHub에서 | Actions → `deploy-backend` 또는 `deploy-frontend` → Run workflow → 브랜치 `main` → `rollback` 체크(직전 한 단계) 또는 `version`에 보관된 버전 입력(둘 중 하나만) → 승인(2-1 확인) | 백엔드 `rollback` 확인함(2026-12-08), `version`·프론트 미확인 |
 | 스테이징 PC에서 | 3-3의 `-Rollback` 또는 `-Version` | 확인함 |
 
 - `-Rollback`은 한 단계만 간다(되돌린 뒤 `previous.version`이 빈다). 더 이전으로는 `-Version`을 쓴다. 보관된 버전은 5장 명령으로 본다
