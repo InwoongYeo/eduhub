@@ -10,7 +10,7 @@ Spring Boot 4.1.2 · Java 21 · Gradle Kotlin DSL. 기본 패키지는 `com.eduh
 - 메서드 하나: `./gradlew test --tests "com.eduhub.course.service.CourseAdminServiceTest.메서드명"`
 - 서비스: Mockito 단위 테스트. 컨트롤러: `@SpringBootTest` + `@AutoConfigureMockMvc` + `@Transactional`(테스트마다 롤백)
 - 컨트롤러 테스트는 `local` 초기 데이터(`LocalDataInitializer`: 과정 3개, 관리자·임직원 계정)에 의존하고, 관리자 API는 `/api/v1/auth/login`으로 받은 실제 토큰을 쓴다
-- 성능: `./gradlew performanceTest` (`@Tag("performance")`만 실행, `test`에서는 제외, jacoco 없음). `CourseListPerformanceTest`가 MySQL에 과정 1만 건을 넣고 실제 HTTP로 시나리오마다 p95 ≤ 300ms·SQL ≤ 3개를 판정하고 `build/reports/performance/nfr-02.md`를 쓴다. 300ms는 요구사항 값이라 바꾸지 않는다 (NFR-02, D-65). 과정 목록 SQL 수 회귀는 `CourseListQueryCountTest`(H2, `test`에 포함)
+- 성능: `./gradlew performanceTest` (`@Tag("performance")`만 실행, `test`에서는 제외, jacoco 없음). `CourseListPerformanceTest`가 MySQL에 과정 1만 건을 넣고 실제 HTTP로 순차 시나리오마다 p95 ≤ 300ms·SQL ≤ 3개, 동시 시나리오(20명·50명, 각 10초, D-67)마다 p95 ≤ 300ms·실패율 < 1%를 판정하고 `build/reports/performance/nfr-02.md`를 쓴다. 300ms는 요구사항 값이라 바꾸지 않는다 (NFR-02, D-65). 과정 목록 SQL 수 회귀는 `CourseListQueryCountTest`(H2, `test`에 포함)
 - `EnrollmentConcurrencyTest`는 Testcontainers MySQL을 쓰므로 Docker가 실행 중이어야 한다. Docker가 없으면 실패한다(건너뛰지 않음, 설계 Q2)
 - `SchemaMappingTest`: H2에서 Flyway를 돌리고 `validate`로 엔티티와 SQL의 일치를 검증한다 (Docker 불필요)
 - 테스트 메서드 이름은 한글 문장 (`과정_목록은_로그인_없이_...`)

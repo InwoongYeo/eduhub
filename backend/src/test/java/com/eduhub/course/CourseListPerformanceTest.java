@@ -21,6 +21,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -63,6 +70,11 @@ class CourseListPerformanceTest {
 	private static final int MAX_SQL = 3;
 	private static final String KEYWORD = "성능검색";
 	private static final String CATEGORY = "분류3";
+	private static final int CONCURRENT_PAGES = 50;
+	private static final int CONCURRENT_SIZE = 20;
+	private static final Duration CONCURRENT_WARMUP = Duration.ofSeconds(2);
+	private static final Duration CONCURRENT_DURATION = Duration.ofSeconds(10);
+	private static final double MAX_FAILURE_RATE = 0.01;
 
 	@Container
 	@ServiceConnection
@@ -87,12 +99,20 @@ class CourseListPerformanceTest {
 	private long courseRows;
 	private long sessionRows;
 	private final List<Result> results = new ArrayList<>();
+	private final List<ConcurrentResult> concurrentResults = new ArrayList<>();
 	private final List<String[]> explainRows = new ArrayList<>();
 
 	private record Scenario(String name, String query, int expectedSize) {
 	}
 
 	private record Result(String name, String request, long p50, long p95, long max, long sqlCount, String outcome) {
+	}
+
+	private record ConcurrentScenario(String name, int users, long thinkMillis, String keyword) {
+	}
+
+	private record ConcurrentResult(String name, int users, long thinkMillis, long requests, double throughput,
+			long p50, long p95, long max, double failureRate, String outcome) {
 	}
 
 	private record Probe(int status, String body, long nanos) {
@@ -155,7 +175,14 @@ class CourseListPerformanceTest {
 	}
 
 	@Test
-	void 과정_목록은_1만_건에서_시나리오마다_p95가_300ms_이하이고_SQL이_3개_이하이다() throws Exception {
+	void 과정_목록은_1만_건에서_순차와_동시_시나리오_모두_판정을_통과한다() throws Exception {
+		List<String> failures = new ArrayList<>();
+		measureSequential(failures);
+		measureConcurrent(failures);
+		assertThat(failures).as("시나리오별 판정 실패 목록").isEmpty();
+	}
+
+	private void measureSequential(List<String> failures) throws Exception {
 		int deepPageExpected = (int) Math.max(0, Math.min(10, courseRows - 9_990));
 		List<Scenario> scenarios = List.of(
 				new Scenario("S1 기본", "", 10),
@@ -166,7 +193,6 @@ class CourseListPerformanceTest {
 				new Scenario("S6 size=100", "?size=100", 100));
 
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-		List<String> failures = new ArrayList<>();
 
 		for (Scenario scenario : scenarios) {
 			String request = "GET /api/v1/courses" + scenario.query();
@@ -216,8 +242,109 @@ class CourseListPerformanceTest {
 			}
 			results.add(new Result(scenario.name(), request, p50, p95, max, sqlCount, outcome));
 		}
+	}
 
-		assertThat(failures).as("시나리오별 판정 실패 목록").isEmpty();
+	/** 가상 사용자마다 스레드 하나. 동시에 시작하고, 시작 후 처음 2초는 버린다. */
+	private void measureConcurrent(List<String> failures) throws Exception {
+		List<ConcurrentScenario> scenarios = List.of(
+				new ConcurrentScenario("C1 평소", 20, 500, null),
+				new ConcurrentScenario("C2 몰림 검색", 50, 0, KEYWORD));
+		for (ConcurrentScenario scenario : scenarios) {
+			ConcurrentResult result = runConcurrent(scenario);
+			concurrentResults.add(result);
+			if (!"통과".equals(result.outcome())) {
+				failures.add(scenario.name() + ": " + result.outcome() + " (요청 " + result.requests() + ", p50="
+						+ result.p50() + "ms, p95=" + result.p95() + "ms, max=" + result.max() + "ms, 실패율="
+						+ String.format("%.2f%%", result.failureRate() * 100) + ")");
+			}
+		}
+	}
+
+	private ConcurrentResult runConcurrent(ConcurrentScenario scenario) throws Exception {
+		String keywordQuery = scenario.keyword() == null ? ""
+				: "&keyword=" + URLEncoder.encode(scenario.keyword(), StandardCharsets.UTF_8);
+		String base = "http://localhost:" + port + "/api/v1/courses?size=" + CONCURRENT_SIZE + keywordQuery
+				+ "&page=";
+		int users = scenario.users();
+		List<long[]> latencies = new ArrayList<>();
+		AtomicLong failed = new AtomicLong();
+		CountDownLatch ready = new CountDownLatch(users);
+		CountDownLatch go = new CountDownLatch(1);
+		ExecutorService pool = Executors.newFixedThreadPool(users);
+		try {
+			List<Future<long[]>> futures = new ArrayList<>();
+			for (int u = 0; u < users; u++) {
+				futures.add(pool.submit(() -> {
+					long[] buffer = new long[1024];
+					int count = 0;
+					ready.countDown();
+					go.await();
+					long start = System.nanoTime();
+					long warmupEnd = start + CONCURRENT_WARMUP.toNanos();
+					long end = start + CONCURRENT_DURATION.toNanos();
+					while (System.nanoTime() < end) {
+						URI uri = URI.create(base + ThreadLocalRandom.current().nextInt(CONCURRENT_PAGES));
+						long begun = System.nanoTime();
+						boolean ok;
+						long elapsed;
+						try {
+							Probe probe = call(uri);
+							elapsed = probe.nanos();
+							ok = probe.status() == 200 && contentSize(probe) == CONCURRENT_SIZE;
+						} catch (IOException e) {
+							elapsed = System.nanoTime() - begun;
+							ok = false;
+						}
+						if (begun >= warmupEnd) {
+							if (!ok) {
+								failed.incrementAndGet();
+							}
+							if (count == buffer.length) {
+								buffer = Arrays.copyOf(buffer, count * 2);
+							}
+							buffer[count++] = elapsed;
+						}
+						if (scenario.thinkMillis() > 0) {
+							Thread.sleep(scenario.thinkMillis());
+						}
+					}
+					return Arrays.copyOf(buffer, count);
+				}));
+			}
+			ready.await();
+			go.countDown();
+			for (Future<long[]> future : futures) {
+				latencies.add(future.get(CONCURRENT_DURATION.toSeconds() + 60, TimeUnit.SECONDS));
+			}
+		} finally {
+			pool.shutdownNow();
+		}
+
+		long[] all = latencies.stream().flatMapToLong(Arrays::stream).sorted().toArray();
+		int total = all.length;
+		if (total == 0) {
+			return new ConcurrentResult(scenario.name(), users, scenario.thinkMillis(), 0, 0, -1, -1, -1, 1.0,
+					"측정된 요청 없음");
+		}
+		long p50 = toMillis(all[(int) Math.ceil(0.50 * total) - 1]);
+		long p95 = toMillis(all[(int) Math.ceil(0.95 * total) - 1]);
+		long max = toMillis(all[total - 1]);
+		double seconds = (CONCURRENT_DURATION.toMillis() - CONCURRENT_WARMUP.toMillis()) / 1000.0;
+		double failureRate = (double) failed.get() / total;
+		String outcome = "통과";
+		if (failureRate >= MAX_FAILURE_RATE) {
+			outcome = "실패율 초과";
+		}
+		if (p95 > LIMIT_MS) {
+			outcome = "p95 초과";
+		}
+		return new ConcurrentResult(scenario.name(), users, scenario.thinkMillis(), total, total / seconds, p50,
+				p95, max, failureRate, outcome);
+	}
+
+	private int contentSize(Probe probe) {
+		JsonNode content = jsonMapper.readTree(probe.body()).get("content");
+		return content == null ? -1 : content.size();
 	}
 
 	@AfterAll
@@ -255,6 +382,24 @@ class CourseListPerformanceTest {
 			md.append("| ").append(r.name()).append(" | `").append(r.request()).append("` | ")
 					.append(r.p50()).append(" | ").append(r.p95()).append(" | ").append(r.max()).append(" | ")
 					.append(r.sqlCount()).append(" | ").append(r.outcome()).append(" |\n");
+		}
+		md.append("\n## 동시 부하\n\n");
+		md.append("가상 사용자마다 스레드 하나, 동시에 시작, 시작 후 ").append(CONCURRENT_WARMUP.toSeconds())
+				.append("초는 버림, size=").append(CONCURRENT_SIZE).append(", 무작위 페이지 0~")
+				.append(CONCURRENT_PAGES - 1).append(", 판정 p95 <= ").append(LIMIT_MS)
+				.append("ms, 실패율 < 1% (200이 아니거나 content 크기가 ").append(CONCURRENT_SIZE)
+				.append("이 아닌 비율)\n\n");
+		md.append("| 시나리오 | 사용자 수 | 쉬기 | 지속 시간 | 요청 수 | req/s | p50(ms) | p95(ms) | max(ms) | 실패율 | 판정 |\n")
+				.append("|---|---|---|---|---|---|---|---|---|---|---|\n");
+		for (ConcurrentResult r : concurrentResults) {
+			md.append("| ").append(r.name()).append(" | ").append(r.users()).append(" | ")
+					.append(r.thinkMillis() == 0 ? "없음" : r.thinkMillis() + "ms").append(" | ")
+					.append(CONCURRENT_DURATION.toSeconds()).append("초(워밍업 ").append(CONCURRENT_WARMUP.toSeconds())
+					.append("초 제외) | ").append(r.requests()).append(" | ")
+					.append(String.format("%.1f", r.throughput())).append(" | ").append(r.p50()).append(" | ")
+					.append(r.p95()).append(" | ").append(r.max()).append(" | ")
+					.append(String.format("%.2f%%", r.failureRate() * 100)).append(" | ").append(r.outcome())
+					.append(" |\n");
 		}
 		md.append("\n## EXPLAIN (판정 없음)\n\n");
 		md.append("SQL은 Specification 쿼리를 손으로 옮긴 근사다.\n\n");
