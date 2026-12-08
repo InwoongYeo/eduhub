@@ -81,9 +81,12 @@ if ($sddl -notlike "*$ace*") {
 # task account: read <Root>, write logs (config holds secrets, so no wider access)
 & icacls $Root /grant '*S-1-5-20:(OI)(CI)RX' /T /Q | Out-Null
 & icacls "$Root\logs" /grant '*S-1-5-20:(OI)(CI)M' /T /Q | Out-Null
-# config: remove inherited access (e.g. Users) and keep only Administrators, SYSTEM, runner, task account
-& icacls "$Root\config" /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' `
-    "*${runnerSid}:(OI)(CI)M" '*S-1-5-20:(OI)(CI)RX' /Q | Out-Null
+# config: remove inherited access (e.g. Users) and keep only Administrators, SYSTEM, runner, task account.
+# /grant:r replaces a SID's rights, so when the runner is also the task account (default, both NETWORK SERVICE)
+# a later RX entry would overwrite the runner's M and the runner could not write config (D-63). Grant M only then.
+$configGrants = @('*S-1-5-32-544:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F', "*${runnerSid}:(OI)(CI)M")
+if ($runnerSid -ne 'S-1-5-20') { $configGrants += '*S-1-5-20:(OI)(CI)RX' }
+& icacls "$Root\config" /inheritance:r /grant:r @configGrants /Q | Out-Null
 
 Write-Host "Registered task $TaskName"
 Write-Host "  java:     $JavaExe"
