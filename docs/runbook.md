@@ -228,8 +228,9 @@ netsh int ipv4 show excludedportrange protocol=tcp
 | `http://<IP>:9080`에서 로그인이 안 됨 | staging 쿠키 `Secure` | 스테이징 PC의 `http://localhost:9080`에서 로그인(HTTPS는 9장) |
 | deploy 잡이 승인 뒤에도 Queued | 러너 Offline, 또는 러너 라벨에 `eduhub-staging`이 없음 | 2-1의 1번. 라벨은 Settings → Actions → Runners → 러너 → Labels에서 추가 |
 | deploy 잡이 승인 없이 바로 시작됨 | `staging` 환경에 필수 검토자가 없음 | Settings → Environments → `staging` → Required reviewers 설정(1-5) |
-| Deploy 단계가 `PSSecurityException` / `UnauthorizedAccess`로 실패 | 러너 계정의 PowerShell 실행 정책이 스크립트를 막음 | 워크플로가 그 프로세스에서만 `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`를 한다(D-61). 이 줄이 빠진 옛 커밋의 실행이면 최신 `main`에서 다시 실행 |
-| 대기 중이던 배포가 Cancelled | 같은 그룹에 세 번째 실행이 옴 | Re-run |
+| Deploy 단계가 `PSSecurityException` / `UnauthorizedAccess`로 실패(로그에 `_temp\<guid>.ps1 cannot be loaded`) | 러너 계정의 PowerShell 실행 정책이 러너가 만든 단계 스크립트를 막음 | deploy 잡의 기본 shell이 `-ExecutionPolicy Bypass`로 그 프로세스만 푼다(D-62). 옛 커밋의 실행(Re-run 포함)이면 이 설정이 없으므로 최신 `main`에서 Run workflow로 실행 |
+| 대기 중이던 배포가 Cancelled | 같은 그룹에 세 번째 실행이 옴. 또는 승인 대기 중인 다른 실행(옛 실행의 Re-run 등)이 그룹을 쥠(`Canceling since a higher priority waiting request for deploy-staging exists`) | 대기 중인 실행이 원하는 실행인지 확인. 옛 실행이면 취소하고 `main`에서 Run workflow로 다시 실행 |
+| deploy-frontend 수동 실행이 `set rollback, or a version like web-<12 hex digits>`로 실패 | Run workflow에서 입력 없이 실행 | `version`에 `web-<SHA12>`를 넣거나 `rollback` 체크 |
 | 프론트 배포가 `another deploy-frontend run is in progress (web\.lock is held)`로 바로 실패 | 다른 프론트 배포가 잠금을 쥐고 있음 | 다른 실행이 끝난 뒤 다시 실행 |
 | 프론트 배포가 `release web-… already exists; it is not overwritten`으로 실패 | 같은 버전 zip을 다시 `-Zip`으로 배포 | 이미 보관돼 있으니 `-Version web-…`으로 배포 |
 | 배포 잡 실패 뒤 화면이 전혀 안 나옴 | 첫 배포 실패 또는 복구 실패(2장 4번의 `ERROR` 줄) | 5장으로 상태 확인, 보관본이 있으면 `-Version`으로 배포 |
