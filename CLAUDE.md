@@ -13,6 +13,7 @@ EduHub: 사내 교육과정 조회·수강 신청 시스템 (정원 초과 시 �
 - `frontend/`: npm workspaces. `apps/shell`(MF 호스트, 포트 3000), `apps/course-mfe`(React 18 + TS + MUI, 원격 겸 단독 실행, 포트 3001), `apps/enrollment-mfe`(임직원 신청 화면, 원격 겸 단독 실행, 포트 3002), `packages/common`(`@eduhub/common`: 세션·오류 해석), `packages/api-client`(OpenAPI 생성 클라이언트). 규칙은 `frontend/CLAUDE.md`
 - `docs/requirements.md`: 개요, 기술 스택, FR·NFR, 결정 사항
 - `docs/runbook.md`: 사람이 따라 하는 스테이징 운영 절차(준비·배포·롤백·장애 대응·핫픽스, D-59). 배포·스크립트 동작을 바꾸면 함께 고친다
+- `docs/governance/`: Claude Code 도입 거버넌스 제안(강제할 것 / 팀 자율), `docs/retro/`: 회고, `docs/postmortem/`: 장애·핫픽스 훈련 포스트모템(`TEMPLATE.md`)
 - `docker-compose.yml`: dev 프로필용 MySQL 8.4
 - `.env.example`: 환경 변수 예시 (`.env`로 복사해 사용)
 
