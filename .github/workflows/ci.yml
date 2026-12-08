@@ -54,6 +54,19 @@ jobs:
             backend/build/reports/performance/
           retention-days: 7
 
+  # 비밀 정보 스캔 (NFR-03, D-66): 커밋 이력 전체를 gitleaks로 검사해 발견되면 실패한다(종료 코드 1).
+  # --redact로 로그에 값이 나오지 않게 한다. 오탐은 .gitleaksignore에 Fingerprint와 이유를 적는다
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0                   # 이력 전체(지운 비밀도 이전 커밋에 남는다)
+      - name: gitleaks (git history, redacted)
+        # 러너와 같은 uid로 돌려 컨테이너 안 git의 "dubious ownership" 거부를 피한다
+        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.28.0 git --redact --verbose /repo
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15

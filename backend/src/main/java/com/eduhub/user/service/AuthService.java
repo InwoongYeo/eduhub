@@ -1,6 +1,8 @@
 package com.eduhub.user.service;
 
 import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
 
 import com.eduhub.global.error.BusinessException;
 import com.eduhub.global.error.ErrorCode;
@@ -24,12 +26,15 @@ public class AuthService {
 	private final UserRepository userRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenProvider jwtTokenProvider;
+	/** 사용자가 없거나 비활성일 때도 같은 비용의 비밀번호 비교를 하기 위한 해시 (NFR-03, D-66). */
+	private final String timingEqualizerHash;
 
 	public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
 			JwtTokenProvider jwtTokenProvider) {
 		this.userRepository = userRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenProvider = jwtTokenProvider;
+		this.timingEqualizerHash = passwordEncoder.encode("timing-equalizer-" + UUID.randomUUID());
 	}
 
 	/** 쿠키 세션 로그인의 결과: 본문용 사용자 정보와 쿠키에 담을 토큰·만료 (D-49). */
@@ -55,11 +60,16 @@ public class AuthService {
 				.orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
 	}
 
-	/** 이메일이 없거나, 비밀번호가 틀리거나, 비활성 계정이면 같은 오류(LOGIN_FAILED)를 낸다. */
+	/**
+	 * 이메일이 없거나, 비밀번호가 틀리거나, 비활성 계정이면 같은 오류(LOGIN_FAILED)를 낸다.
+	 * 응답 시간으로 계정 존재 여부가 드러나지 않도록 비밀번호 비교는 어느 경우에나 한 번 한다 (NFR-03, D-66).
+	 */
 	private User authenticate(LoginRequest request) {
-		return userRepository.findByEmail(request.email())
-				.filter(User::isActive)
-				.filter(u -> passwordEncoder.matches(request.password(), u.getPassword()))
+		Optional<User> found = userRepository.findByEmail(request.email());
+		String hash = found.map(User::getPassword).orElse(timingEqualizerHash);
+		boolean passwordMatches = passwordEncoder.matches(request.password(), hash);
+		return found.filter(User::isActive)
+				.filter(u -> passwordMatches)
 				.orElseThrow(() -> new BusinessException(ErrorCode.LOGIN_FAILED));
 	}
 }

@@ -2,7 +2,10 @@ package com.eduhub.user.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -73,6 +76,27 @@ class AuthServiceTest {
 
 		assertThatThrownBy(() -> authService.loginSession(request()))
 				.satisfies(e -> assertCode(e, ErrorCode.LOGIN_FAILED));
+	}
+
+	@Test
+	void 없는_이메일이어도_비밀번호_비교를_한_번_해서_응답_시간을_맞춘다() {
+		given(userRepository.findByEmail(EMAIL)).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> authService.loginSession(request()))
+				.satisfies(e -> assertCode(e, ErrorCode.LOGIN_FAILED));
+		then(passwordEncoder).should().matches(eq("pw"), any());
+	}
+
+	@Test
+	void 비활성_계정이어도_비밀번호_비교를_한_번_한다() {
+		User user = user(Role.EMPLOYEE);
+		user.deactivate();
+		given(userRepository.findByEmail(EMAIL)).willReturn(Optional.of(user));
+		given(passwordEncoder.matches("pw", "encoded")).willReturn(true);
+
+		assertThatThrownBy(() -> authService.loginSession(request()))
+				.satisfies(e -> assertCode(e, ErrorCode.LOGIN_FAILED));
+		then(passwordEncoder).should().matches("pw", "encoded");
 	}
 
 	@Test

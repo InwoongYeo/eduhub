@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 public class JwtTokenProvider {
 
 	public static final String ROLE_CLAIM = "role";
+	public static final String ISSUER = "eduhub";
 
 	private final JwtEncoder jwtEncoder;
 	private final JwtProperties properties;
@@ -30,7 +31,7 @@ public class JwtTokenProvider {
 	public String issue(User user) {
 		Instant now = Instant.now();
 		JwtClaimsSet claims = JwtClaimsSet.builder()
-				.issuer("eduhub")
+				.issuer(ISSUER)
 				.subject(String.valueOf(user.getId()))
 				.issuedAt(now)
 				.expiresAt(now.plus(properties.expiration()))

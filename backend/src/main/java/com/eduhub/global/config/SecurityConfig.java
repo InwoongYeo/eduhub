@@ -31,6 +31,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -167,9 +168,12 @@ public class SecurityConfig {
 
 	@Bean
 	public JwtDecoder jwtDecoder(JwtProperties properties) {
-		return NimbusJwtDecoder.withSecretKey(secretKey(properties))
+		NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(secretKey(properties))
 				.macAlgorithm(MacAlgorithm.HS256)
 				.build();
+		// 만료에 더해 발급자도 검증한다: 같은 키를 쓰는 다른 시스템의 토큰을 받지 않는다 (NFR-03, D-66)
+		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(JwtTokenProvider.ISSUER));
+		return decoder;
 	}
 
 	private static JwtAuthenticationConverter jwtAuthenticationConverter() {
