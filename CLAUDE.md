@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 프로젝트
 
 EduHub: 사내 교육과정 조회·수강 신청 시스템 (정원 초과 시 대기자 등록). 요구사항(FR·NFR)과 결정 사항(D-xx)의 기준은 `docs/requirements.md`다.
-진행 상태 (D-19): 백엔드는 FR-01~06(과정 조회·관리, 수강 신청·대기 순번·취소와 자동 승급, 정원 증가 시 자동 승급 D-41, 승급 시 비활성 대기자 취소 D-46), FR-07(내 신청 내역 조회, D-43), FR-08(관리자 회차 명단·수료 처리, D-44), FR-09(확정·승급 알림의 DB·로그 기록, D-42)와 운영 인증용 쿠키 세션 API·CSRF(D-49)까지, 프론트엔드는 `shell`(로그인·메뉴·라우팅, D-50)이 Module Federation으로 `course-mfe`의 과정 조회·과정 관리 화면(FR-01, FR-03)·관리자 회차 명단·수료 화면(FR-08 UI, D-48)과 `enrollment-mfe`의 임직원 과정 찾기·신청·취소·내 신청 내역 화면(FR-04~07 UI, D-47)을 불러오고, 인증은 쿠키 세션(`@eduhub/common`)으로 한다. 스테이징 배포는 스테이징 PC의 자체 호스팅 러너가 백엔드 jar(D-55)와 프론트 정적 파일(백엔드가 서빙, D-56)을 각각 배포·롤백하고, 절차는 런북(`docs/runbook.md`, D-59)에 있다. 남은 후속 과제는 사용자 비활성화 기능과 확정된 비활성 사용자 처리(D-46 Q2·Q3), 운영(prod) 배포·HTTPS·DB 백업, 런북의 미확인 절차 실행과 핫픽스 훈련(NFR-06).
+진행 상태 (D-19): 백엔드는 FR-01~06(과정 조회·관리, 수강 신청·대기 순번·취소와 자동 승급, 정원 증가 시 자동 승급 D-41, 승급 시 비활성 대기자 취소 D-46), FR-07(내 신청 내역 조회, D-43), FR-08(관리자 회차 명단·수료 처리, D-44), FR-09(확정·승급 알림의 DB·로그 기록, D-42), NFR-02 과정 목록 1만 건 성능 검증(D-65)과 운영 인증용 쿠키 세션 API·CSRF(D-49)까지, 프론트엔드는 `shell`(로그인·메뉴·라우팅, D-50)이 Module Federation으로 `course-mfe`의 과정 조회·과정 관리 화면(FR-01, FR-03)·관리자 회차 명단·수료 화면(FR-08 UI, D-48)과 `enrollment-mfe`의 임직원 과정 찾기·신청·취소·내 신청 내역 화면(FR-04~07 UI, D-47)을 불러오고, 인증은 쿠키 세션(`@eduhub/common`)으로 한다. 스테이징 배포는 스테이징 PC의 자체 호스팅 러너가 백엔드 jar(D-55)와 프론트 정적 파일(백엔드가 서빙, D-56)을 각각 배포·롤백하고, 절차는 런북(`docs/runbook.md`, D-59)에 있다. 남은 후속 과제는 사용자 비활성화 기능과 확정된 비활성 사용자 처리(D-46 Q2·Q3), 운영(prod) 배포·HTTPS·DB 백업, 런북의 미확인 절차 실행과 핫픽스 훈련(NFR-06).
 
 ## 디렉터리 지도
 
@@ -21,7 +21,7 @@ EduHub: 사내 교육과정 조회·수강 신청 시스템 (정원 초과 시 �
 - 실행: `./gradlew bootRun` (기본 프로필 `local`, H2 메모리 DB)
 - dev 프로필: 루트에서 `docker compose up -d` 후 `./gradlew bootRun --args='--spring.profiles.active=dev'`
 - 테스트: `./gradlew test` (자세한 명령은 `backend/CLAUDE.md`)
-- CI(D-51, `.github/workflows/ci.yml`, PR·main push): 백엔드 `./gradlew spotlessCheck test jacocoTestCoverageVerification`(서비스 계층 줄 커버리지 70% 미만이면 실패, 리포트 `build/reports/jacoco/test/html`), 프론트 `npm ci` → `npm run generate:api` → `npm run lint` → `npm test -- --ci` → `npm run build`. PR 전에 로컬에서 같은 명령을 돌린다
+- CI(D-51, `.github/workflows/ci.yml`, PR·main push): 백엔드 `./gradlew spotlessCheck test jacocoTestCoverageVerification`(서비스 계층 줄 커버리지 70% 미만이면 실패, 리포트 `build/reports/jacoco/test/html`) 뒤 `./gradlew performanceTest`(과정 목록 1만 건 p95 ≤ 300ms, NFR-02·D-65), 프론트 `npm ci` → `npm run generate:api` → `npm run lint` → `npm test -- --ci` → `npm run build`. PR 전에 로컬에서 같은 명령을 돌린다
 - Swagger UI: `http://localhost:8080/swagger-ui.html` (`local`에서만, D-07)
 - 프론트(`frontend/`에서, Node `^20.19.0 || >=22.12.0`): `npm install` → `npm run generate:api` → `npm test` / `npm run dev`(course-mfe, 포트 3001) / `npm run dev:enrollment`(enrollment-mfe, 포트 3002) / `npm run dev:shell`(shell, 포트 3000). 전체 화면은 백엔드와 세 개발 서버를 모두 띄우고 `http://localhost:3000`을 연다(원격 하나가 꺼져 있으면 그 화면만 "화면을 불러오지 못했습니다"). 쿠키는 localhost 포트끼리 공유되므로 두 역할을 함께 보려면 다른 브라우저 창을 쓴다. `/api`는 8080으로 프록시하고, Windows가 8080을 예약했으면 백엔드를 `--args='--server.port=9080'`로 띄우고 셸 환경 변수로 프록시 대상을 바꾼다(PowerShell: `$env:EDUHUB_API_TARGET='http://localhost:9080'; npm run dev:enrollment`, `.env`에 적어도 읽지 않음). local 초기 계정은 관리자 1명·임직원 2명(D-47)
 - 배포(스테이징, D-55·D-56): `main` 병합 시 `deploy-backend.yml`(`backend/**`)·`deploy-frontend.yml`(`frontend/**`)이 빌드 후 `staging` 승인을 받아 배포한다. 배포 스크립트(`scripts/deploy-*.ps1`)는 Claude가 실행하지 않는다(거부 규칙) — 사람이 관리자 창이나 워크플로로 실행한다. 프론트 배포용 빌드는 `npm run build:web -- web-<SHA12>`

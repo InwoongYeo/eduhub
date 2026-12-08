@@ -68,7 +68,22 @@ val serviceClasses = sourceSets.main.get().output.classesDirs.asFileTree.matchin
 }
 
 tasks.test {
+	useJUnitPlatform { excludeTags("performance") }
 	finalizedBy(tasks.jacocoTestReport)
+}
+
+// 과정 목록 1만 건 성능 검증 (NFR-02, D-65). Testcontainers MySQL이라 Docker가 필요하다. check에는 넣지 않고 CI가 따로 부른다
+tasks.register<Test>("performanceTest") {
+	description = "NFR-02 성능 테스트 (@Tag(\"performance\"))"
+	group = "verification"
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	useJUnitPlatform { includeTags("performance") }
+	shouldRunAfter(tasks.test)
+	// jacoco 계측이 측정에 오버헤드를 주지 않게 끈다
+	extensions.configure<JacocoTaskExtension> { isEnabled = false }
+	// 측정은 DB·PC 상태처럼 Gradle 입력이 아닌 조건에 좌우되므로 UP-TO-DATE로 건너뛰지 않고 매번 잰다
+	outputs.upToDateWhen { false }
 }
 
 tasks.jacocoTestReport {
