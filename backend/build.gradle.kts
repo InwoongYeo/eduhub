@@ -84,6 +84,11 @@ tasks.register<Test>("performanceTest") {
 	extensions.configure<JacocoTaskExtension> { isEnabled = false }
 	// 측정은 DB·PC 상태처럼 Gradle 입력이 아닌 조건에 좌우되므로 UP-TO-DATE로 건너뛰지 않고 매번 잰다
 	outputs.upToDateWhen { false }
+	// 실패하면 어느 시나리오가 몇 ms였는지(판정 실패 목록)가 CI 로그에 바로 보이게 전체 메시지를 출력한다
+	testLogging {
+		events("failed")
+		exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+	}
 }
 
 tasks.jacocoTestReport {

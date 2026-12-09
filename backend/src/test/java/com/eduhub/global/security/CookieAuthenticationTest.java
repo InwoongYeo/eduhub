@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.eduhub.user.repository.UserRepository;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.time.Duration;
@@ -41,6 +42,9 @@ class CookieAuthenticationTest {
 	@Autowired
 	AuthCookieProperties cookieProperties;
 
+	@Autowired
+	UserRepository userRepository;
+
 	@Value("${eduhub.employee.email}")
 	String employeeEmail;
 
@@ -69,7 +73,7 @@ class CookieAuthenticationTest {
 		Instant past = Instant.now().minus(Duration.ofHours(2));
 		JwtClaimsSet claims = JwtClaimsSet.builder()
 				.issuer("eduhub")
-				.subject("1")
+				.subject(employeeId())
 				.issuedAt(past)
 				.expiresAt(past.plus(Duration.ofHours(1)))
 				.claim(JwtTokenProvider.ROLE_CLAIM, "EMPLOYEE")
@@ -88,7 +92,7 @@ class CookieAuthenticationTest {
 		Instant now = Instant.now();
 		JwtClaimsSet claims = JwtClaimsSet.builder()
 				.issuer("other-system")
-				.subject("1")
+				.subject(employeeId())
 				.issuedAt(now)
 				.expiresAt(now.plus(Duration.ofHours(1)))
 				.claim(JwtTokenProvider.ROLE_CLAIM, "EMPLOYEE")
@@ -128,6 +132,11 @@ class CookieAuthenticationTest {
 	@Test
 	void 테스트_프로필에서_cookieSecure는_false로_바인딩된다() {
 		assertThat(cookieProperties.cookieSecure()).isFalse();
+	}
+
+	/** 위조 토큰의 subject는 local 임직원의 실제 id다 (관리자 id 1이면 DB 역할이 ADMIN이 된다, D-68). */
+	private String employeeId() {
+		return String.valueOf(userRepository.findByEmail(employeeEmail).orElseThrow().getId());
 	}
 
 	private String login() throws Exception {

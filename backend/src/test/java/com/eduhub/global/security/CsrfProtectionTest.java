@@ -16,6 +16,7 @@ import com.eduhub.course.domain.Course;
 import com.eduhub.course.domain.CourseSession;
 import com.eduhub.course.repository.CourseRepository;
 import com.eduhub.course.repository.CourseSessionRepository;
+import com.eduhub.user.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,8 @@ class CsrfProtectionTest {
 	CourseSessionRepository courseSessionRepository;
 	@Autowired
 	JwtEncoder jwtEncoder;
+	@Autowired
+	UserRepository userRepository;
 
 	@Value("${eduhub.employee.email}")
 	String employeeEmail;
@@ -189,7 +192,7 @@ class CsrfProtectionTest {
 		Instant past = Instant.now().minus(Duration.ofHours(2));
 		JwtClaimsSet claims = JwtClaimsSet.builder()
 				.issuer("eduhub")
-				.subject("1")
+				.subject(String.valueOf(userRepository.findByEmail(employeeEmail).orElseThrow().getId()))
 				.issuedAt(past)
 				.expiresAt(past.plus(Duration.ofHours(1)))
 				.claim(JwtTokenProvider.ROLE_CLAIM, "EMPLOYEE")

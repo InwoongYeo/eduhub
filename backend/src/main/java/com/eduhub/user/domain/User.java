@@ -63,6 +63,10 @@ public class User {
 		this.active = false;
 	}
 
+	public void activate() {
+		this.active = true;
+	}
+
 	public Long getId() {
 		return id;
 	}

@@ -37,7 +37,11 @@ public enum ErrorCode {
 	ENROLLMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "E004", "신청 내역이 없습니다."),
 	CANCEL_NOT_ALLOWED(HttpStatus.CONFLICT, "E005", "취소할 수 없는 신청입니다."),
 	CANCEL_PERIOD_ENDED(HttpStatus.CONFLICT, "E006", "취소 기간이 지난 회차입니다."),
-	COMPLETION_BEFORE_START(HttpStatus.CONFLICT, "E007", "회차 시작 전에는 수료 처리할 수 없습니다.");
+	COMPLETION_BEFORE_START(HttpStatus.CONFLICT, "E007", "회차 시작 전에는 수료 처리할 수 없습니다."),
+
+	// 사용자
+	USER_NOT_FOUND(HttpStatus.NOT_FOUND, "U001", "사용자를 찾을 수 없습니다."),
+	SELF_DEACTIVATION(HttpStatus.CONFLICT, "U002", "자기 계정은 비활성화할 수 없습니다.");
 
 	private final HttpStatus status;
 	private final String code;

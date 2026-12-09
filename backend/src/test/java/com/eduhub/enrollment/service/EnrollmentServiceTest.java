@@ -88,7 +88,7 @@ class EnrollmentServiceTest {
 	}
 
 	private void givenActiveEmployee() {
-		given(userRepository.findById(EMPLOYEE_ID)).willReturn(Optional.of(employee));
+		given(userRepository.findByIdForShare(EMPLOYEE_ID)).willReturn(Optional.of(employee));
 	}
 
 	private void givenSaveReturnsArgument() {
@@ -545,7 +545,7 @@ class EnrollmentServiceTest {
 	@Test
 	void 사용자가_없으면_G002이다() {
 		givenLockedSession(session(2));
-		given(userRepository.findById(EMPLOYEE_ID)).willReturn(Optional.empty());
+		given(userRepository.findByIdForShare(EMPLOYEE_ID)).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> enrollmentService.enroll(SESSION_ID, EMPLOYEE_ID))
 				.isInstanceOfSatisfying(BusinessException.class,
