@@ -27,7 +27,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.concurrent.locks.LockSupport;
 
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -75,6 +78,11 @@ class CourseListPerformanceTest {
 	private static final Duration CONCURRENT_WARMUP = Duration.ofSeconds(2);
 	private static final Duration CONCURRENT_DURATION = Duration.ofSeconds(10);
 	private static final double MAX_FAILURE_RATE = 0.01;
+	private static final Duration WAIT_MARGIN = Duration.ofSeconds(60);
+	private static final Duration WAIT_LIMIT = CONCURRENT_DURATION.plus(WAIT_MARGIN);
+	private static final int OPEN_RATE = 150;
+	private static final int OPEN_WORKERS = 50;
+	private static final double MIN_SENT_RATIO = 0.95;
 
 	@Container
 	@ServiceConnection
@@ -111,8 +119,9 @@ class CourseListPerformanceTest {
 	private record ConcurrentScenario(String name, int users, long thinkMillis, String keyword) {
 	}
 
-	private record ConcurrentResult(String name, int users, long thinkMillis, long requests, double throughput,
-			long p50, long p95, long max, double failureRate, String outcome) {
+	private record ConcurrentResult(String name, String model, int users, long thinkMillis, double targetRate,
+			long requests, double throughput, long p50, long p95, long max, long lateStarts, double failureRate,
+			String outcome) {
 	}
 
 	private record Probe(int status, String body, long nanos) {
@@ -244,20 +253,169 @@ class CourseListPerformanceTest {
 		}
 	}
 
-	/** 가상 사용자마다 스레드 하나. 동시에 시작하고, 시작 후 처음 2초는 버린다. */
+	/**
+	 * C1 평소(닫힌 모델, 판정), C2 몰림 검색(열린 모델, 일정 요청률, 판정), C3 포화(닫힌 모델, 기록만, D-72).
+	 * 닫힌 모델은 가상 사용자마다 스레드 하나, 동시에 시작하고 처음 2초는 버린다.
+	 */
 	private void measureConcurrent(List<String> failures) throws Exception {
-		List<ConcurrentScenario> scenarios = List.of(
-				new ConcurrentScenario("C1 평소", 20, 500, null),
-				new ConcurrentScenario("C2 몰림 검색", 50, 0, KEYWORD));
-		for (ConcurrentScenario scenario : scenarios) {
-			ConcurrentResult result = runConcurrent(scenario);
+		List<ConcurrentResult> judged = new ArrayList<>();
+		judged.add(runConcurrent(new ConcurrentScenario("C1 평소", 20, 500, null)));
+		judged.add(runOpen("C2 몰림 검색", KEYWORD));
+		for (ConcurrentResult result : judged) {
 			concurrentResults.add(result);
 			if (!"통과".equals(result.outcome())) {
-				failures.add(scenario.name() + ": " + result.outcome() + " (요청 " + result.requests() + ", p50="
-						+ result.p50() + "ms, p95=" + result.p95() + "ms, max=" + result.max() + "ms, 실패율="
-						+ String.format("%.2f%%", result.failureRate() * 100) + ")");
+				boolean open = "열린".equals(result.model());
+				String rate = open ? ", 목표 " + (int) result.targetRate() + " req/s, 실제 "
+						+ String.format("%.1f", result.throughput()) + " req/s" : "";
+				String late = open ? ", 늦게 출발 " + result.lateStarts() : "";
+				failures.add(result.name() + ": " + result.outcome() + " (요청 " + result.requests() + rate + ", p50="
+						+ result.p50() + "ms, p95=" + result.p95() + "ms, max=" + result.max() + "ms" + late
+						+ ", 실패율=" + String.format("%.2f%%", result.failureRate() * 100) + ")");
 			}
 		}
+		// C3 포화: 판정하지 않고 기록만 한다
+		ConcurrentResult saturation = runConcurrent(new ConcurrentScenario("C3 포화", 50, 0, KEYWORD));
+		concurrentResults.add(new ConcurrentResult(saturation.name(), saturation.model(), saturation.users(),
+				saturation.thinkMillis(), saturation.targetRate(), saturation.requests(), saturation.throughput(),
+				saturation.p50(), saturation.p95(), saturation.max(), saturation.lateStarts(),
+				saturation.failureRate(), "기록만"));
+	}
+
+	/**
+	 * 열린 모델: 예정 시각 t0 + i/OPEN_RATE초에 요청을 보낸다. 응답 시간은 응답 수신 시각 - 예정 시각이라
+	 * 늦게 출발한 만큼도 들어간다. 판정 대상은 예정 시각이 t0 + 워밍업 이후인 요청이다.
+	 */
+	private ConcurrentResult runOpen(String name, String keyword) throws Exception {
+		String base = "http://localhost:" + port + "/api/v1/courses?size=" + CONCURRENT_SIZE + "&keyword="
+				+ URLEncoder.encode(keyword, StandardCharsets.UTF_8) + "&page=";
+		long durationNanos = CONCURRENT_DURATION.toNanos();
+		long warmupNanos = CONCURRENT_WARMUP.toNanos();
+		long perSecond = 1_000_000_000L;
+		long total = (durationNanos * OPEN_RATE + perSecond - 1) / perSecond;
+		long firstEligible = (warmupNanos * OPEN_RATE + perSecond - 1) / perSecond;
+		long expected = total - firstEligible;
+
+		AtomicLong sequence = new AtomicLong();
+		AtomicLong sentEligible = new AtomicLong();
+		AtomicLong failed = new AtomicLong();
+		AtomicLong lateStarts = new AtomicLong();
+		AtomicLong inWindow = new AtomicLong();
+		AtomicLongArray latencies = new AtomicLongArray((int) expected);
+		for (int i = 0; i < expected; i++) {
+			latencies.set(i, -1);
+		}
+
+		// 작업 스레드가 뜰 시간을 주려고 시작을 조금 미룬다
+		long t0 = System.nanoTime() + 100_000_000L;
+		ExecutorService pool = Executors.newFixedThreadPool(OPEN_WORKERS);
+		try {
+			List<Future<Object>> futures = new ArrayList<>();
+			for (int w = 0; w < OPEN_WORKERS; w++) {
+				futures.add(pool.submit(() -> {
+					while (true) {
+						long i = sequence.getAndIncrement();
+						if (i >= total) {
+							return null;
+						}
+						long scheduled = t0 + i * perSecond / OPEN_RATE;
+						boolean eligible = i >= firstEligible;
+						// 순번을 받을 때 이미 예정 시각이 1ms 넘게 지났으면 작업 스레드가 모두 바빠 줄을 선 것이다
+						if (eligible && System.nanoTime() - scheduled > 1_000_000L) {
+							lateStarts.incrementAndGet();
+						}
+						long wait;
+						while ((wait = scheduled - System.nanoTime()) > 0) {
+							LockSupport.parkNanos(wait);
+							if (Thread.interrupted()) {
+								throw new InterruptedException();
+							}
+						}
+						if (eligible) {
+							sentEligible.incrementAndGet();
+						}
+						URI uri = URI.create(base + ThreadLocalRandom.current().nextInt(CONCURRENT_PAGES));
+						boolean ok;
+						long received;
+						try {
+							Probe probe = call(uri);
+							// 수신 시각은 JSON 파싱 전에 잡는다 (C1·C3와 같은 기준)
+							received = System.nanoTime();
+							ok = probe.status() == 200 && contentSize(probe) == CONCURRENT_SIZE;
+						} catch (IOException | RuntimeException e) {
+							received = System.nanoTime();
+							ok = false;
+						}
+						if (eligible) {
+							if (!ok) {
+								failed.incrementAndGet();
+							}
+							latencies.set((int) (i - firstEligible), received - scheduled);
+							if (received - t0 <= durationNanos) {
+								inWindow.incrementAndGet();
+							}
+						}
+					}
+				}));
+			}
+			// 전체 대기 상한: 예정 종료 + 60초. 넘으면 남은 작업을 취소하고 못 보낸 요청은 실패로 센다
+			long deadline = t0 + WAIT_LIMIT.toNanos();
+			try {
+				for (Future<Object> future : futures) {
+					future.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+				}
+			} catch (TimeoutException e) {
+				// 아래에서 미완료 요청으로 드러난다
+			}
+		} finally {
+			pool.shutdownNow();
+		}
+		// 취소된 작업이 결과를 더 쓰기 전에 읽지 않도록 종료를 기다린다
+		try {
+			pool.awaitTermination(5, TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+
+		// 끝나지 못한 판정 대상 요청(못 보냈거나 취소됨)은 응답 시간 무한대로 p95에 넣고 실패로 센다
+		long[] all = new long[(int) expected];
+		long finishedMax = -1;
+		long completed = 0;
+		for (int i = 0; i < expected; i++) {
+			long value = latencies.get(i);
+			if (value >= 0) {
+				all[i] = value;
+				finishedMax = Math.max(finishedMax, value);
+				completed++;
+			} else {
+				all[i] = Long.MAX_VALUE;
+			}
+		}
+		Arrays.sort(all);
+		long sent = sentEligible.get();
+		if (completed == 0) {
+			return new ConcurrentResult(name, "열린", OPEN_WORKERS, 0, OPEN_RATE, 0, 0, -1, -1, -1, lateStarts.get(),
+					1.0, "측정된 요청 없음");
+		}
+		long timeoutMillis = WAIT_LIMIT.toMillis();
+		// 표시값은 끝나지 못한 요청을 대기 상한(예정 종료 + 60초)으로 잘라서 보인다
+		long p50 = Math.min(toMillis(all[(int) Math.ceil(0.50 * expected) - 1]), timeoutMillis);
+		long p95 = Math.min(toMillis(all[(int) Math.ceil(0.95 * expected) - 1]), timeoutMillis);
+		long max = toMillis(finishedMax);
+		double seconds = (CONCURRENT_DURATION.toMillis() - CONCURRENT_WARMUP.toMillis()) / 1000.0;
+		double failureRate = (double) (failed.get() + (expected - completed)) / expected;
+		List<String> reasons = new ArrayList<>();
+		if (failureRate >= MAX_FAILURE_RATE) {
+			reasons.add("실패율 초과");
+		}
+		if (p95 > LIMIT_MS) {
+			reasons.add("p95 초과");
+		}
+		if (sent < expected * MIN_SENT_RATIO) {
+			reasons.add("부하 미달");
+		}
+		String outcome = reasons.isEmpty() ? "통과" : String.join(", ", reasons);
+		return new ConcurrentResult(name, "열린", OPEN_WORKERS, 0, OPEN_RATE, sent, inWindow.get() / seconds, p50, p95,
+				max, lateStarts.get(), failureRate, outcome);
 	}
 
 	private ConcurrentResult runConcurrent(ConcurrentScenario scenario) throws Exception {
@@ -291,7 +449,7 @@ class CourseListPerformanceTest {
 							Probe probe = call(uri);
 							elapsed = probe.nanos();
 							ok = probe.status() == 200 && contentSize(probe) == CONCURRENT_SIZE;
-						} catch (IOException e) {
+						} catch (IOException | RuntimeException e) {
 							elapsed = System.nanoTime() - begun;
 							ok = false;
 						}
@@ -314,7 +472,7 @@ class CourseListPerformanceTest {
 			ready.await();
 			go.countDown();
 			for (Future<long[]> future : futures) {
-				latencies.add(future.get(CONCURRENT_DURATION.toSeconds() + 60, TimeUnit.SECONDS));
+				latencies.add(future.get(WAIT_LIMIT.toSeconds(), TimeUnit.SECONDS));
 			}
 		} finally {
 			pool.shutdownNow();
@@ -323,8 +481,8 @@ class CourseListPerformanceTest {
 		long[] all = latencies.stream().flatMapToLong(Arrays::stream).sorted().toArray();
 		int total = all.length;
 		if (total == 0) {
-			return new ConcurrentResult(scenario.name(), users, scenario.thinkMillis(), 0, 0, -1, -1, -1, 1.0,
-					"측정된 요청 없음");
+			return new ConcurrentResult(scenario.name(), "닫힌", users, scenario.thinkMillis(), 0, 0, 0, -1, -1, -1, 0,
+					1.0, "측정된 요청 없음");
 		}
 		long p50 = toMillis(all[(int) Math.ceil(0.50 * total) - 1]);
 		long p95 = toMillis(all[(int) Math.ceil(0.95 * total) - 1]);
@@ -338,8 +496,8 @@ class CourseListPerformanceTest {
 		if (p95 > LIMIT_MS) {
 			outcome = "p95 초과";
 		}
-		return new ConcurrentResult(scenario.name(), users, scenario.thinkMillis(), total, total / seconds, p50,
-				p95, max, failureRate, outcome);
+		return new ConcurrentResult(scenario.name(), "닫힌", users, scenario.thinkMillis(), 0, total, total / seconds,
+				p50, p95, max, 0, failureRate, outcome);
 	}
 
 	private int contentSize(Probe probe) {
@@ -384,22 +542,28 @@ class CourseListPerformanceTest {
 					.append(r.sqlCount()).append(" | ").append(r.outcome()).append(" |\n");
 		}
 		md.append("\n## 동시 부하\n\n");
-		md.append("가상 사용자마다 스레드 하나, 동시에 시작, 시작 후 ").append(CONCURRENT_WARMUP.toSeconds())
+		md.append("닫힌 모델(C1, C3)은 가상 사용자마다 스레드 하나, 열린 모델(C2)은 목표 req/s로 예정 시각에 보내고 ")
+				.append("작업 스레드 ").append(OPEN_WORKERS).append("개가 처리한다. 동시에 시작, 지속 ")
+				.append(CONCURRENT_DURATION.toSeconds()).append("초 중 처음 ").append(CONCURRENT_WARMUP.toSeconds())
 				.append("초는 버림, size=").append(CONCURRENT_SIZE).append(", 무작위 페이지 0~")
 				.append(CONCURRENT_PAGES - 1).append(", 판정 p95 <= ").append(LIMIT_MS)
 				.append("ms, 실패율 < 1% (200이 아니거나 content 크기가 ").append(CONCURRENT_SIZE)
-				.append("이 아닌 비율)\n\n");
-		md.append("| 시나리오 | 사용자 수 | 쉬기 | 지속 시간 | 요청 수 | req/s | p50(ms) | p95(ms) | max(ms) | 실패율 | 판정 |\n")
-				.append("|---|---|---|---|---|---|---|---|---|---|---|\n");
+				.append("이 아닌 비율). C2는 예정 시각부터 잰 응답 시간, C3는 판정하지 않는 포화 기록(D-72). ")
+				.append("늦게 출발: 판정 대상 중 순번을 받을 때 이미 예정 시각이 1ms 넘게 지난 요청 수(작업 스레드가 모두 바빠 줄을 섬). ")
+				.append("실제 req/s는 판정 구간 안에 완료된 요청 기준. ")
+				.append("C2에서 끝나지 못한 요청은 p50·p95에 ").append(WAIT_LIMIT.toMillis())
+				.append("ms(대기 상한)로 보이고, max는 끝난 요청 기준\n\n");
+		md.append("| 시나리오 | 모델 | 부하 | 목표 req/s | 실제 req/s | 요청 수 | p50(ms) | p95(ms) | max(ms) | 늦게 출발 | 실패율 | 판정 |\n")
+				.append("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
 		for (ConcurrentResult r : concurrentResults) {
-			md.append("| ").append(r.name()).append(" | ").append(r.users()).append(" | ")
-					.append(r.thinkMillis() == 0 ? "없음" : r.thinkMillis() + "ms").append(" | ")
-					.append(CONCURRENT_DURATION.toSeconds()).append("초(워밍업 ").append(CONCURRENT_WARMUP.toSeconds())
-					.append("초 제외) | ").append(r.requests()).append(" | ")
-					.append(String.format("%.1f", r.throughput())).append(" | ").append(r.p50()).append(" | ")
-					.append(r.p95()).append(" | ").append(r.max()).append(" | ")
-					.append(String.format("%.2f%%", r.failureRate() * 100)).append(" | ").append(r.outcome())
-					.append(" |\n");
+			String load = r.targetRate() > 0 ? (int) r.targetRate() + " req/s, 작업 스레드 " + r.users()
+					: r.users() + "명, 쉬기 " + (r.thinkMillis() == 0 ? "없음" : r.thinkMillis() + "ms");
+			md.append("| ").append(r.name()).append(" | ").append(r.model()).append(" | ").append(load).append(" | ")
+					.append(r.targetRate() > 0 ? String.valueOf((int) r.targetRate()) : "-").append(" | ")
+					.append(String.format("%.1f", r.throughput())).append(" | ").append(r.requests()).append(" | ")
+					.append(r.p50()).append(" | ").append(r.p95()).append(" | ").append(r.max()).append(" | ")
+					.append("열린".equals(r.model()) ? String.valueOf(r.lateStarts()) : "-").append(" | ").append(String.format("%.2f%%", r.failureRate() * 100))
+					.append(" | ").append(r.outcome()).append(" |\n");
 		}
 		md.append("\n## EXPLAIN (판정 없음)\n\n");
 		md.append("SQL은 Specification 쿼리를 손으로 옮긴 근사다.\n\n");
