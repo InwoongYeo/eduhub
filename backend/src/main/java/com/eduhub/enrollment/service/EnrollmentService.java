@@ -65,7 +65,10 @@ public class EnrollmentService {
 				.orElseThrow(() -> new BusinessException(ErrorCode.SESSION_NOT_FOUND));
 		session.checkEnrollable(LocalDateTime.now(clock));
 
-		User employee = userRepository.findById(employeeId)
+		// 사용자는 공유 잠금(FOR SHARE)으로 읽는다. 비활성화(DeactivationSteps.markInactive)가 먼저 커밋되면 여기서 비활성을
+		// 보고 거절하고, 이 신청이 먼저면 비활성화가 이 트랜잭션의 커밋을 기다리므로 뒤이은 후보 조회가 이 신청을 본다 (D-68).
+		// 회차 잠금 직후의 위치를 지킨다: 회차 잠금 앞에 일반 SELECT를 두지 않는다 (D-36).
+		User employee = userRepository.findByIdForShare(employeeId)
 				.filter(User::isActive)
 				.orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
 

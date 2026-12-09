@@ -9,6 +9,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import com.eduhub.global.error.ErrorCode;
 import com.eduhub.global.error.ErrorResponse;
+import com.eduhub.global.security.ActiveUserJwtAuthenticationConverter;
 import com.eduhub.global.security.AuthCookieProperties;
 import com.eduhub.global.security.AuthCookies;
 import com.eduhub.global.security.CookieAuthCsrfMatcher;
@@ -34,8 +35,6 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
@@ -51,7 +50,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * 무상태 JWT 인증 (D-06, NFR-03). 토큰은 POST /api/v1/auth/login에서 발급하고
- * Authorization: Bearer 헤더로 받는다. role 클레임이 ROLE_ 권한이 된다.
+ * Authorization: Bearer 헤더로 받는다. 권한은 요청마다 DB의 활성 여부·역할로 만든다 (D-68).
  */
 @Configuration
 @EnableWebSecurity
@@ -88,7 +87,8 @@ public class SecurityConfig {
 			.toArray(RequestMatcher[]::new);
 
 	@Bean
-	public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthCookieProperties cookieProperties) throws Exception {
+	public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthCookieProperties cookieProperties,
+			ActiveUserJwtAuthenticationConverter jwtConverter) throws Exception {
 		AuthenticationEntryPoint unauthorized = (request, response, e) ->
 				writeError(response, ErrorCode.UNAUTHORIZED);
 		http
@@ -135,7 +135,7 @@ public class SecurityConfig {
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(resource -> resource
 						.bearerTokenResolver(new HeaderOrCookieBearerTokenResolver(new OrRequestMatcher(PUBLIC_PATHS)))
-						.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
+						.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter))
 						.authenticationEntryPoint(unauthorized))
 				.exceptionHandling(ex -> ex
 						.authenticationEntryPoint(unauthorized)
@@ -174,15 +174,6 @@ public class SecurityConfig {
 		// 만료에 더해 발급자도 검증한다: 같은 키를 쓰는 다른 시스템의 토큰을 받지 않는다 (NFR-03, D-66)
 		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(JwtTokenProvider.ISSUER));
 		return decoder;
-	}
-
-	private static JwtAuthenticationConverter jwtAuthenticationConverter() {
-		JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
-		authorities.setAuthoritiesClaimName(JwtTokenProvider.ROLE_CLAIM);
-		authorities.setAuthorityPrefix("ROLE_");
-		JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-		converter.setJwtGrantedAuthoritiesConverter(authorities);
-		return converter;
 	}
 
 	private static SecretKey secretKey(JwtProperties properties) {

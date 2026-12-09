@@ -82,6 +82,12 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
 			order by e.appliedAt asc, e.id asc""")
 	List<RosterRow> findRoster(@Param("sessionId") Long sessionId);
 
+	/** 임직원의 해당 상태 신청이 있는 회차 ID (오름차순, 중복 없음). 비활성화 정리 후보 조회 (D-68). */
+	@Query("select distinct e.session.id from Enrollment e where e.employee.id = :employeeId "
+			+ "and e.status in :statuses order by e.session.id")
+	List<Long> findSessionIdsByEmployeeIdAndStatusIn(@Param("employeeId") Long employeeId,
+			@Param("statuses") Collection<EnrollmentStatus> statuses);
+
 	/** 회차에서 주어진 임직원들의 신청을 한 번에 조회한다 (FR-08). 잠금 없음: 회차 잠금은 호출하는 서비스가 먼저 잡는다. */
 	List<Enrollment> findBySessionIdAndEmployeeIdIn(Long sessionId, Collection<Long> employeeIds);
 }
