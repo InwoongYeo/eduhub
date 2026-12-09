@@ -14,6 +14,7 @@ Spring Boot 4.1.2 · Java 21 · Gradle Kotlin DSL. 기본 패키지는 `com.eduh
 - `EnrollmentConcurrencyTest`는 Testcontainers MySQL을 쓰므로 Docker가 실행 중이어야 한다. Docker가 없으면 실패한다(건너뛰지 않음, 설계 Q2)
 - `SchemaMappingTest`: H2에서 Flyway를 돌리고 `validate`로 엔티티와 SQL의 일치를 검증한다 (Docker 불필요)
 - 테스트 메서드 이름은 한글 문장 (`과정_목록은_로그인_없이_...`)
+- `src/test/resources/application.properties`는 로그인 시도 한도를 10000으로 높인다. 공유 테스트 컨텍스트에서 의도된 로그인 실패가 쌓여(MockMvc 주소는 모두 127.0.0.1) 무관한 테스트가 429로 깨지지 않게 하려는 것이다. 제한 자체는 `LoginRateLimitIntegrationTest`가 `@TestPropertySource`로 기본값(5, 30)을 되돌리고 테스트마다 `limiter.clear()`로 검증한다 (D-70)
 
 ## 계층 규칙
 
@@ -47,6 +48,7 @@ Spring Boot 4.1.2 · Java 21 · Gradle Kotlin DSL. 기본 패키지는 `com.eduh
 - 남은 자리 = 정원 − `confirmedCount` (D-21). 신청·취소 로직은 이 값을 함께 바꾼다. 대기 순번은 WAITING 중 `appliedAt` 순서
 - 역할은 `EMPLOYEE`, `ADMIN` (D-14). `POST /api/v1/auth/login`이 HS256 JWT(`role` 클레임)를 발급하고 리소스 서버가 검증한다
 - 인증된 요청마다 `ActiveUserJwtAuthenticationConverter`가 사용자를 PK로 읽어 없거나 비활성이면 401 G002, 권한은 토큰 `role`이 아니라 **DB 역할**이다(D-68). 위조 토큰 테스트의 subject는 그 역할의 실제 사용자 id를 쓴다
+- 로그인 시도 제한(D-70): `AuthService.authenticate`는 사용자 조회(항상) → `LoginAttemptLimiter.accountKey(사용자 id, 입력 이메일)`(찾으면 `u:<id>`, 없으면 `e:<소문자·trim>`)로 `acquire(accountKey, ip)`(BCrypt 전에 시도를 미리 셈, 잠겨 있으면 429 A003 + `Retry-After`) → 비교 → 완전히 성공한 경로에서만 `recordSuccess(attempt)`. 계정 키를 이메일 문자열로 바꾸지 않는다: DB 콜레이션(`utf8mb4_0900_ai_ci`)이 악센트·전각을 같게 보므로 표기 변형으로 한도를 우회한다. 같은 이유로 로그인 `email`은 출력 가능한 ASCII만 받는다(`LoginRequest` `@Pattern`): 계정 유무에 따라 변형이 한 키로 모이는지가 달라져 잠김 여부로 계정 존재가 드러나는 것을 막는다. 클라이언트 주소는 `request.getRemoteAddr()`만 쓰고 `X-Forwarded-For`는 읽지 않는다(앞단 프록시 없음, 읽으면 위조로 우회됨). 기록은 메모리(서버 1대 전제)
 - 사용자 비활성화(D-68): 조정자 `EmployeeDeactivationService`는 클래스 트랜잭션이 없다(사용자 커밋 → 회차마다 `DeactivationSteps.cleanUpSession` `REQUIRES_NEW`). 다른 빈을 거쳐 부르고 조정자에 `@Transactional`을 달지 않는다. `enroll`은 회차 잠금 뒤 사용자를 `findByIdForShare`(FOR SHARE)로 읽는다 — 비활성화와의 경쟁을 닫는 전제다(`DeactivationConcurrencyTest`)
 - 신청자·사용자 ID는 요청 파라미터로 받지 않고 컨트롤러에서 `CurrentUser.from(jwt).employeeId()`(`global.security`)로만 꺼낸다 (NFR-03, D-43)
 - `SecurityConfig`: API는 `/api/v1` 아래 (D-24). 로그인·Swagger·`GET /api/v1/courses/**` 공개 (D-22), 그 밖의 `/api/v1/courses/**`·`/api/v1/sessions/**`는 ADMIN, 관리자 전용 API는 `/api/v1/admin/**` 아래에 두고 ADMIN만 (D-44), 나머지는 인증 필요. 비밀번호는 BCrypt로만 저장

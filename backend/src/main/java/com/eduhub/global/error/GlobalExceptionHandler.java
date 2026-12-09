@@ -3,6 +3,7 @@ package com.eduhub.global.error;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.core.PropertyReferenceException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -22,6 +23,14 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+	/** 로그인 시도 제한(A003): 429에 Retry-After(초) 헤더를 붙인다. BusinessException보다 구체적인 타입이라 먼저 잡힌다. */
+	@ExceptionHandler(LoginRateLimitedException.class)
+	public ResponseEntity<ErrorResponse> handleLoginRateLimited(LoginRateLimitedException e) {
+		return ResponseEntity.status(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS.getStatus())
+				.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.getRetryAfterSeconds()))
+				.body(ErrorResponse.of(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS));
+	}
 
 	@ExceptionHandler(BusinessException.class)
 	public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e) {

@@ -26,5 +26,10 @@ springdoc:
 eduhub:
   auth:
     cookie-secure: true   # 인증 쿠키 Secure 속성. http 개발 서버(local, dev)만 false (D-49)
+    login-limit:            # 로그인 시도 제한 (메모리 저장, 서버 1대 전제)
+      email-max-failures: 5   # 이메일별 창 안 실패 한도. 넘으면 마지막 실패로부터 window 동안 거부
+      ip-max-failures: 30     # 클라이언트 주소별 창 안 실패 한도
+      window: 15m             # 실패를 세는 창이자 잠금 시간
+      max-keys: 10000         # 기록 키 최대 개수(이메일+주소 합계). 넘으면 만료·오래된 키부터 정리
   jwt:
     expiration: 1h

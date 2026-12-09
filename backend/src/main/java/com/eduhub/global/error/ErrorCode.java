@@ -19,6 +19,7 @@ public enum ErrorCode {
 	// 인증
 	LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "A001", "이메일 또는 비밀번호가 올바르지 않습니다."),
 	CSRF_INVALID(HttpStatus.FORBIDDEN, "A002", "보안 토큰이 올바르지 않습니다. 다시 로그인해 주세요."),
+	TOO_MANY_LOGIN_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "A003", "로그인 시도가 너무 많습니다. 잠시 뒤 다시 시도해 주세요."),
 
 	// 교육과정·회차
 	COURSE_NOT_FOUND(HttpStatus.NOT_FOUND, "C001", "교육과정을 찾을 수 없습니다."),
