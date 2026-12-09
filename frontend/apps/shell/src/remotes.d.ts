@@ -11,6 +11,12 @@ declare module 'courseMfe/CourseAdmin' {
   export default CourseAdmin;
 }
 
+declare module 'courseMfe/UserAdmin' {
+  import type { ComponentType } from 'react';
+  const UserAdmin: ComponentType<{ onUnauthorized: () => void }>;
+  export default UserAdmin;
+}
+
 declare module 'enrollmentMfe/CourseSearch' {
   import type { ComponentType } from 'react';
   const CourseSearch: ComponentType<{ onAuthError: () => void }>;

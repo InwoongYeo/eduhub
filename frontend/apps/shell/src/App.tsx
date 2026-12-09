@@ -10,6 +10,7 @@ import { RequireRole } from './routes/RequireRole';
 // 원격 로더는 모듈 최상위에 둔다. 실제 import는 해당 경로를 열 때 일어난다 (원격 장애 격리)
 const loadCatalog = () => import('courseMfe/CourseCatalog');
 const loadAdmin = () => import('courseMfe/CourseAdmin');
+const loadUsers = () => import('courseMfe/UserAdmin');
 const loadSearch = () => import('enrollmentMfe/CourseSearch');
 const loadMine = () => import('enrollmentMfe/MyEnrollments');
 const NO_PROPS = {};
@@ -62,6 +63,14 @@ export function App() {
               element={
                 <RequireRole role="ADMIN">
                   <RemoteBoundary key="loadAdmin" load={loadAdmin} componentProps={{ onUnauthorized: onAuthError }} />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/admin/users"
+              element={
+                <RequireRole role="ADMIN">
+                  <RemoteBoundary key="loadUsers" load={loadUsers} componentProps={{ onUnauthorized: onAuthError }} />
                 </RequireRole>
               }
             />

@@ -1,4 +1,4 @@
-import { AdminEnrollmentApi, Configuration, CourseApi } from '@eduhub/api-client';
+import { AdminEnrollmentApi, AdminUserApi, Configuration, CourseApi } from '@eduhub/api-client';
 
 // 생성된 클라이언트의 인스턴스는 여기 한 곳에서만 만든다 (Axios를 직접 생성하지 않는다)
 // basePath '': 같은 출처로 호출하고 개발 서버 프록시가 백엔드(8080)로 넘긴다 (vite.config.ts)
@@ -11,3 +11,6 @@ export const adminCourseApi = new CourseApi(new Configuration({ basePath: '' }))
 
 /** 명단·수료 (D-44, `/api/v1/admin/**`) */
 export const adminEnrollmentApi = new AdminEnrollmentApi(new Configuration({ basePath: '' }));
+
+/** 사용자 관리 (D-68, `/api/v1/admin/users`) */
+export const adminUserApi = new AdminUserApi(new Configuration({ basePath: '' }));
