@@ -67,6 +67,8 @@ $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create
 
 ### 2-1. 승인 전 확인 (D-58)
 
+먼저 Actions → `runner-check` → Run workflow(기본값 그대로)를 실행하면 1번(러너)과 3번(DB)을 한 번에 볼 수 있다(D-71). 1분 안에 시작하지 않고 Queued로 남으면 러너가 Offline이다(1번 조치). `Database port` 단계가 실패하면 DB가 꺼져 있다(3번 조치). 실행 요약(Summary)에 현재·직전 버전과 서비스 응답이 표로 남는다. 2번(환경 설정)과 4번(대기 중 배포)은 화면에서 직접 본다.
+
 1. **러너가 켜져 있는가**: Settings → Actions → Runners에서 라벨 `eduhub-staging` 러너가 **Idle**(또는 Active)인지 본다
    - Offline이거나 목록에 없으면 승인하지 않는다. 승인해도 deploy 잡은 바로 실패하지 않고 Queued로 최대 24시간 기다리다 종료(취소 또는 실패로 표시)된다(`timeout-minutes`는 대기 시간에 적용되지 않음)
    - 스테이징 PC 관리자 창에서 `Get-Service actions.runner.*`로 이름을 확인하고 `Start-Service <이름>`. 다시 Idle이 되면 승인한다
