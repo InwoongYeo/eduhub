@@ -29,6 +29,8 @@ jest.mock('./pages/AdminCoursePage', () => ({
   },
 }));
 
+jest.mock('./pages/AdminUserPage', () => ({ AdminUserPage: () => <div>사용자 화면</div> }));
+
 beforeEach(() => {
   logout.mockReset().mockResolvedValue(undefined);
   markExpired.mockReset();
@@ -107,5 +109,25 @@ test('세션 확인 실패 메시지를 로그인 폼 위에 보여 준다', () 
   fireEvent.click(screen.getByRole('tab', { name: '과정 관리' }));
 
   expect(screen.getByRole('alert')).toHaveTextContent('세션 확인에 실패했습니다.');
+  expect(screen.getByText('로그인 폼')).toBeInTheDocument();
+});
+
+test('ADMIN 세션이면 사용자 관리 탭에서 사용자 화면과 로그아웃 버튼을 보여 준다', () => {
+  session('authenticated', 'ADMIN');
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('tab', { name: '사용자 관리' }));
+
+  expect(screen.getByText('사용자 화면')).toBeInTheDocument();
+  expect(screen.queryByText('관리 화면')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '로그아웃' })).toBeInTheDocument();
+});
+
+test('세션이 없으면 사용자 관리 탭에서 로그인 폼을 보여 준다', () => {
+  session('anonymous');
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('tab', { name: '사용자 관리' }));
+
   expect(screen.getByText('로그인 폼')).toBeInTheDocument();
 });

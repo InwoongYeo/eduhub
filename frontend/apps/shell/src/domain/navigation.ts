@@ -25,6 +25,8 @@ export function menuOf(role: string | undefined): MenuItem[] {
   if (role === 'EMPLOYEE') {
     return [catalog, { label: '과정 찾기', path: '/enroll' }, { label: '내 신청 내역', path: '/my/enrollments' }];
   }
-  if (role === 'ADMIN') return [catalog, { label: '과정 관리', path: '/admin/courses' }];
+  if (role === 'ADMIN') {
+    return [catalog, { label: '과정 관리', path: '/admin/courses' }, { label: '사용자 관리', path: '/admin/users' }];
+  }
   return [catalog];
 }

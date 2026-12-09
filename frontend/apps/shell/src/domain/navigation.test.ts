@@ -32,5 +32,5 @@ test('homeOf: 역할별 첫 화면', () => {
 test('menuOf: 역할에 맞는 메뉴만', () => {
   expect(menuOf(undefined).map((m) => m.path)).toEqual(['/courses']);
   expect(menuOf('EMPLOYEE').map((m) => m.path)).toEqual(['/courses', '/enroll', '/my/enrollments']);
-  expect(menuOf('ADMIN').map((m) => m.path)).toEqual(['/courses', '/admin/courses']);
+  expect(menuOf('ADMIN').map((m) => m.path)).toEqual(['/courses', '/admin/courses', '/admin/users']);
 });

@@ -21,6 +21,16 @@ jest.mock(
   { virtual: true },
 );
 jest.mock(
+  'courseMfe/UserAdmin',
+  () => ({
+    __esModule: true,
+    default: ({ onUnauthorized }: { onUnauthorized: () => void }) => (
+      <button onClick={onUnauthorized}>원격 사용자 관리 화면</button>
+    ),
+  }),
+  { virtual: true },
+);
+jest.mock(
   'enrollmentMfe/CourseSearch',
   () => ({
     __esModule: true,
@@ -100,16 +110,33 @@ test('EMPLOYEE가 /admin/courses를 열면 권한 안내', async () => {
   expect(screen.queryByText('원격 관리 화면')).not.toBeInTheDocument();
 });
 
+test('EMPLOYEE가 /admin/users를 열면 권한 안내', async () => {
+  session('authenticated', 'EMPLOYEE');
+  renderAt('/admin/users');
+  expect(await screen.findByText('이 화면을 볼 권한이 없습니다.')).toBeInTheDocument();
+  expect(screen.queryByText('원격 사용자 관리 화면')).not.toBeInTheDocument();
+});
+
+test('ADMIN의 /admin/users는 원격 화면이고 onUnauthorized는 로그인으로 보낸다', async () => {
+  session('authenticated', 'ADMIN');
+  renderAt('/admin/users');
+  fireEvent.click(await screen.findByText('원격 사용자 관리 화면'));
+  expect(markExpired).toHaveBeenCalled();
+  expect(screen.getByTestId('where')).toHaveTextContent('/login?next=%2Fadmin%2Fusers');
+});
+
 test('역할별 메뉴', () => {
   session('authenticated', 'EMPLOYEE');
   const { unmount } = renderAt('/courses');
   expect(screen.getByRole('link', { name: '내 신청 내역' })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: '과정 관리' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '사용자 관리' })).not.toBeInTheDocument();
   expect(screen.getByText('홍길동')).toBeInTheDocument();
   unmount();
   session('authenticated', 'ADMIN');
   renderAt('/courses');
   expect(screen.getByRole('link', { name: '과정 관리' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '사용자 관리' })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: '과정 찾기' })).not.toBeInTheDocument();
 });
 

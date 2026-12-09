@@ -25,6 +25,7 @@ export default defineConfig({
       exposes: {
         './CourseCatalog': './src/pages/CourseListPage.tsx',
         './CourseAdmin': './src/pages/AdminCoursePage.tsx',
+        './UserAdmin': './src/pages/AdminUserPage.tsx',
       },
       dts: false, // 원격 타입은 shell의 src/remotes.d.ts에 직접 선언한다
       shared: {
