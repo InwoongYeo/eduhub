@@ -1,0 +1,95 @@
+# .github/workflows/runner-check.yml — 스테이징 러너·DB·서비스 상태 확인 (NFR-06, D-71)
+# - 배포를 승인하기 전에(docs/runbook.md 2-1) 스테이징 PC의 자체 호스팅 러너가 잡을 받는지,
+#   MySQL 포트가 열려 있는지, 스테이징 백엔드가 응답하는지 수동 실행으로 한 번에 본다
+# - 수동 실행(workflow_dispatch)만 한다. 공개 저장소이므로 자체 호스팅 러너는 pull_request로 절대 실행하지 않는다
+# - 실행 요약(Summary)에 결과 표를 남긴다. BOM이 붙지 않게 AppendAllText로 쓴다(PowerShell 5.1의 Out-File utf8은 BOM을 붙임)
+# - 아무것도 바꾸지 않는다: 저장소를 체크아웃하지 않고, 비밀·staging 환경(승인)을 쓰지 않으며, 파일은 읽기만 한다
+# - 배포 동시 실행 그룹(deploy-staging)에 넣지 않는다. 그 그룹은 대기 실행을 하나만 두므로, 확인 실행이 대기 중인 배포를 취소할 수 있다
+name: runner-check
+on:
+  workflow_dispatch:
+    inputs:
+      backend_root:
+        description: '스테이징 폴더 (staging 변수 BACKEND_ROOT와 같게)'
+        type: string
+        default: 'D:\eduhub-staging\backend'
+      app_url:
+        description: '스테이징 주소 (staging 변수 APP_URL과 같게)'
+        type: string
+        default: 'http://localhost:9080'
+      db_port:
+        description: 'MySQL 포트 (이 PC의 docker-compose MySQL)'
+        type: string
+        default: '3306'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # 러너가 꺼져 있으면 실패하지 않고 Queued로 남는다. 1분 넘게 Queued면 러너가 Offline이다(런북 2-1의 1번)
+    runs-on: [self-hosted, windows, eduhub-staging]
+    timeout-minutes: 5
+    defaults:
+      run:
+        # 러너 계정 실행 정책 우회: 이 프로세스만 Bypass (D-62)
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+    steps:
+      - name: Runner
+        run: |
+          Write-Host "runner: $env:RUNNER_NAME ($env:RUNNER_OS)"
+          Write-Host "account: $([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
+          Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
+          [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "| 항목 | 결과 |`n|---|---|`n| 러너 | ``$env:RUNNER_NAME`` |" + "`n")
+
+      - name: Database port
+        env:
+          DB_PORT: ${{ inputs.db_port }}
+        run: |
+          if ($env:DB_PORT -notmatch '^[0-9]{1,5}$') { throw "db_port must be a number: $env:DB_PORT" }
+          $client = New-Object Net.Sockets.TcpClient
+          try {
+            $ok = $client.ConnectAsync('127.0.0.1', [int]$env:DB_PORT).Wait(3000) -and $client.Connected
+          } catch { $ok = $false } finally { $client.Dispose() }
+          [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "| MySQL 127.0.0.1:$env:DB_PORT | $(if ($ok) { '열림' } else { '**닫힘**' }) |" + "`n")
+          # DB가 없으면 백엔드 배포가 헬스 체크에 실패해 직전 버전으로 되돌아간다(런북 2-1의 3번). 그래서 실패로 본다
+          if (-not $ok) { throw "MySQL port $env:DB_PORT is closed. Start Docker Desktop and run 'docker compose up -d' (runbook 5-1)" }
+          Write-Host "MySQL port $env:DB_PORT open"
+
+      - name: Deployed versions
+        env:
+          BACKEND_ROOT: ${{ inputs.backend_root }}
+        run: |
+          foreach ($rel in 'current.version', 'previous.version', 'web\current.version', 'web\previous.version') {
+            $path = Join-Path $env:BACKEND_ROOT $rel
+            if (Test-Path -LiteralPath $path) {
+              $raw = Get-Content -LiteralPath $path -Raw
+              $value = if ($raw) { $raw.Trim() } else { '(비어 있음)' }
+            } else {
+              $value = '(없음)'
+            }
+            Write-Host "$rel = $value"
+            [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "| ``$rel`` | ``$value`` |" + "`n")
+          }
+
+      - name: Service health
+        env:
+          APP_URL: ${{ inputs.app_url }}
+        run: |
+          $base = $env:APP_URL.TrimEnd('/')
+          if ($base -notmatch '^http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?$') { throw "app_url must be a local address: $base" }
+          foreach ($path in '/api/v1/health', '/version.txt') {
+            try {
+              $r = Invoke-WebRequest -Uri "$base$path" -UseBasicParsing -TimeoutSec 10
+              $result = "$($r.StatusCode)"
+            } catch {
+              $result = '**응답 없음**'
+            }
+            Write-Host "$path -> $result"
+            [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "| ``$path`` | $result |" + "`n")
+          }
+          # 서비스가 내려가 있어도 배포로 다시 올릴 수 있으므로 실패로 보지 않는다. 결과 표에서 확인한다
