@@ -582,11 +582,31 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "로그인 성공, 쿠키 설정",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionUserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "이메일 또는 비밀번호가 올바르지 않음 (A001)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "로그인 시도 제한 (A003), Retry-After 헤더(초)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -631,11 +651,31 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "로그인 성공",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "이메일 또는 비밀번호가 올바르지 않음 (A001)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "로그인 시도 제한 (A003), Retry-After 헤더(초)",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1310,7 +1350,8 @@
             "type": "string",
             "format": "email",
             "maxLength": 100,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "^[\\x21-\\x7E]+$"
           },
           "password": {
             "type": "string",
