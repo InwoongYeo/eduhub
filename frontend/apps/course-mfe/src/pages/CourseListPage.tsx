@@ -26,7 +26,7 @@ export function CourseListPage() {
 
   return (
     <Stack spacing={2}>
-      <Typography variant="h5" component="h1">교육과정</Typography>
+      <Typography variant="h5" component="h1">교욱과정</Typography>
       <Stack direction="row" spacing={2}>
         <TextField
           label="과정명 검색"
