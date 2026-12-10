@@ -58,7 +58,7 @@ $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create
 
 1. PR을 `main`에 병합한다(CI 통과 필수, D-52). `backend/**`가 바뀌면 `deploy-backend`, `frontend/**`가 바뀌면 `deploy-frontend`가 시작된다(이름을 바꾸기 전 실행은 `Deploy backend (staging)`·`Deploy frontend (staging)`으로 보인다, D-60). `scripts/`·`docs/`·`.github/`만 바뀐 병합은 배포하지 않는다
 2. 빌드 잡(ubuntu)이 끝나면 deploy 잡이 `staging` 승인을 기다린다(Pending). **승인 전에 2-1을 확인한다**
-3. Actions의 실행 화면 → Review deployments → `staging` 체크 → Approve
+3. Actions의 실행 화면 → Review deployments(푸시로 시작된 실행의 요약 화면에서는 "Deployment protection rules" 상자의 **Start all waiting jobs**) → `staging` 체크 → Approve and deploy
 4. deploy 잡이 끝나면 4장 확인을 한다. 잡이 실패했으면 Deploy 단계 로그의 마지막 `ERROR` 줄을 본다
    - `restored <버전> (healthy)`: 스크립트가 직전 버전으로 되돌렸다. 서비스는 직전 버전으로 돌고 있다. 백엔드에서 `failed before it was started (<원인>)`가 붙어 있으면 새 jar를 띄우기도 전에(작업을 멈춘 뒤 config 쓰기·jar 복사·작업 시작 중) 실패한 것이다(D-64). 괄호 안 원인을 7장에서 찾아 고친 뒤 다시 배포한다. 새 jar는 띄운 적이 없어 `releases`에 남아 있으니 `-Version`(수동 실행은 `version` 입력)으로 다시 배포할 수 있다
    - `no previous release`(첫 배포 실패), `did not come back either`(되돌린 버전도 안 뜸), `restoring <버전> failed too`(백엔드 되돌리기 중 오류), `could not be restored`(정션 복구 실패): **아무것도 서빙되지 않을 수 있다**. 5장으로 상태를 보고 7장·6장으로 간다
@@ -206,7 +206,7 @@ netsh int ipv4 show excludedportrange protocol=tcp
 
 | 방법 | 절차 | 확인 |
 |---|---|---|
-| GitHub에서 | Actions → `deploy-backend` 또는 `deploy-frontend` → Run workflow → 브랜치 `main` → `rollback` 체크(직전 한 단계) 또는 `version`에 보관된 버전 입력(둘 중 하나만) → 승인(2-1 확인) | 백엔드 `rollback`·프론트 `version` 확인함(2026-12-08), 백엔드 `version`·프론트 `rollback` 미확인 |
+| GitHub에서 | Actions → `deploy-backend` 또는 `deploy-frontend` → Run workflow → 브랜치 `main` → `rollback` 체크(직전 한 단계) 또는 `version`에 보관된 버전 입력(둘 중 하나만) → 승인(2-1 확인) | 백엔드 `rollback`·프론트 `version` 확인함(2026-12-08), 백엔드 `version`·프론트 `rollback` 확인함(2026-12-09·12-10),  |
 | 스테이징 PC에서 | 3-3의 `-Rollback` 또는 `-Version` | 확인함 |
 
 - `-Rollback`은 한 단계만 간다(되돌린 뒤 `previous.version`이 빈다). 더 이전으로는 `-Version`을 쓴다. 보관된 버전은 5장 명령으로 본다
@@ -223,6 +223,7 @@ netsh int ipv4 show excludedportrange protocol=tcp
 | 증상 | 흔한 원인 | 조치 |
 |---|---|---|
 | 백엔드 배포가 "did not become healthy"로 실패, 직전 버전으로 복구됨 | DB가 꺼져 있음(`Communications link failure` / `Connection refused`) | `docker compose up -d` 후 다시 배포. 5장 "기동 실패 원인"으로 로그 확인 |
+| 백엔드 배포가 `did not come back either`로 실패, health 응답 없음 | DB가 꺼져 있어 직전 버전도 못 뜸. 그 사이 작업 스케줄러의 재시작(1분 간격 3회)도 소진됨(2026-12-10 실제로 겪음) | Docker Desktop을 켜고 `docker compose up -d` → MySQL healthy 확인 → 관리자 창에서 `Start-ScheduledTask EduHubBackend` → 4장 확인(직전 버전이 뜬다). 실패한 새 버전은 스크립트가 지웠으니 다시 배포하려면 그 실행의 Re-run(빌드부터) |
 | 백엔드 배포가 "secrets are partly set"로 실패 | 비밀 넷 중 일부만 있음 | 넷 다 넣거나 넷 다 비움 |
 | 백엔드 배포가 "EDUHUB_WEB_ROOT, SERVER_PORT set but no secrets were passed"로 실패 | 비밀 없이 두 변수만 줌(D-57) | 비밀 넷을 함께 주거나 두 변수를 비움 |
 | "Port 8080 was already in use" 또는 기동 안 됨 | Windows가 8080을 예약 | `SERVER_PORT=9080`과 `-HealthUrl http://localhost:9080/...`로 배포 |
@@ -249,7 +250,7 @@ netsh int ipv4 show excludedportrange protocol=tcp
 4. PR → CI 통과 → 병합(`main` 직접 푸시는 막혀 있다, D-52) → 2장 절차로 승인·배포 → 4장 확인
 5. `docs/requirements.md`에 원인과 조치를 기록한다(새 결정이면 다음 D-번호)
 
-**핫픽스 훈련(NFR-06 검증 방법, 미실시).** 일부러 작은 결함(예: 과정 목록 화면 문구)을 `main`에 넣어 배포한 뒤, 이 런북만 보고 ① 롤백 ② 수정 PR ③ 재배포 ④ 확인까지 걸린 시간과 막힌 곳을 적는다. 막힌 곳은 이 문서에 반영한다.
+**핫픽스 훈련(NFR-06 검증 방법).** 2026-12-10 1회 실시(AI 사용, 포스트모템 `docs/postmortem/2026-12-10-course-title-drill.md`, D-73): 과정 목록 제목 오타를 넣어 배포 → 탐지 → 롤백까지 4분, 수정 버전 배포까지 11분. 막힌 곳(승인 버튼 이름, DB 복구 뒤 작업 재시작)은 2장·7장에 반영했다. AI 없이 하는 훈련은 아직이다. 일부러 작은 결함(예: 과정 목록 화면 문구)을 `main`에 넣어 배포한 뒤, 이 런북만 보고 ① 롤백 ② 수정 PR ③ 재배포 ④ 확인까지 걸린 시간과 막힌 곳을 적는다. 막힌 곳은 이 문서에 반영한다.
 
 ## 9. 아직 정하지 않은 것
 
