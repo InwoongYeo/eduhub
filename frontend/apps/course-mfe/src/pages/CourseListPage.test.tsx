@@ -25,6 +25,15 @@ test('과정 목록을 표로 보여 준다', () => {
   expect(screen.getByRole('cell', { name: '개발' })).toBeInTheDocument();
 });
 
+test('화면 제목은 교육과정이다', () => {
+  mockUseCourses.mockReturnValue(page([]));
+
+  render(<CourseListPage />);
+
+  // 핫픽스 훈련(2026-12-10)에서 제목 오타(교욱과정)가 CI를 통과했다. 제목을 고정한다
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^교육과정$/);
+});
+
 test('과정 상태를 운영중·종료로 보여 준다', () => {
   mockUseCourses.mockReturnValue(page([
     { id: 1, title: '자바 기초', category: '개발', status: 'OPEN', sessionCount: 2 },
