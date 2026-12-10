@@ -2,7 +2,7 @@
 
 - UI 컴포넌트는 MUI를 사용한다.
 - API 호출은 OpenAPI 스펙에서 생성한 Axios 클라이언트를 쓴다 (NFR-04).
-- 서버 데이터 조회는 커스텀 훅(`src/hooks/useXxx.ts`)으로 감싸고, 화면 컴포넌트는 API를 직접 부르지 않는다.
+- 서버 데이터 조회는 커스텀 훅(`src/hooks/useXxx.ts`)으로 감싸고, 화면 컴포넌트는 API를 직접 부르지 않는다. 이 규칙(화면은 앱의 `api/` import 금지, `@eduhub/api-client`는 타입만)과 앱끼리 소스 import 금지는 ESLint(`npm run lint`, D-75)가 검사한다.
 - 페이지 번호는 API와 화면 모두 0부터. 화면 표시만 +1
 - Node `^20.19.0 || >=22.12.0` (`@module-federation/vite` 요구, D-50)
 - 앱은 `apps/shell`(MF 호스트, 포트 3000: 로그인·메뉴·라우팅·역할 판단), `apps/course-mfe`(과정 조회·관리, 회차 명단·수료 D-48, 관리자 사용자 관리 D-69)와 `apps/enrollment-mfe`(임직원 신청, D-47). 두 원격 앱은 단독 실행도 된다. 생성 클라이언트 인스턴스는 앱마다 `src/api/` 한 파일에서만 만든다(인증 API는 `@eduhub/common`의 `session.ts`). 인스턴스에 `accessToken`·인터셉터·`withCredentials`를 넣지 않는다(쿠키와 CSRF 헤더는 axios 기본 동작)
